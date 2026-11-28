@@ -436,6 +436,11 @@ function chatSpecial(b, from, name) {
     if (opts.length < 2) throw new HttpErr(400, "propose au moins 2 réponses");
     return { id: rid(10), from, name, at: Date.now(), kind: "poll", poll: { q, opts, multi: !!b.poll.multi }, answers: {} };
   }
+  // Cadeau : de l'argent envoyé directement (de banque à banque, hors Bourselle) ; ce message prévient la personne
+  if (b.gift && typeof b.gift === "object") {
+    const amount = Math.round((num(b.gift.amount) || 0) * 100) / 100; if (!(amount > 0 && amount <= 100000)) throw new HttpErr(400, "montant invalide");
+    return { id: rid(10), from, name, at: Date.now(), kind: "gift", gift: { amount, cur: /^[A-Z]{3}$/.test(b.gift.cur || "") ? b.gift.cur : "EUR", text: dmTxt(b.gift.text).slice(0, 200), bday: !!b.gift.bday } };
+  }
   // Note vocale : 2 minutes au plus ; le son est gardé à part 24 h puis effacé tout seul (voir vnStore)
   if (b.voice && typeof b.voice === "object") {
     const data = String(b.voice.data || ""), mime = (/^audio\/(mp4|webm|ogg|mpeg|aac|x-m4a)\b/i.exec(String(b.voice.mime || "")) || [""])[0].toLowerCase(), dur = Math.round(Number(b.voice.dur) || 0);
@@ -447,6 +452,8 @@ function chatSpecial(b, from, name) {
   if (b.offerRef && /^[a-z0-9]{10}$/.test(b.offerRef)) return { id: rid(10), from, name, at: Date.now(), kind: "offer", offer: b.offerRef, text: dmTxt(b.text).slice(0, 160) };
   return null;
 }
+const giftAmt = g => g.cur === "EUR" ? `${String(g.amount).replace(".", ",")} €` : `${g.amount} ${g.cur}`;
+const giftPing = g => [g.bday ? `🎁 Cadeau d'anniversaire : ${giftAmt(g)} envoyés sur ton compte !` : `🎁 ${giftAmt(g)} envoyés sur ton compte !`, g.bday ? `🎁 Birthday gift: ${giftAmt(g)} sent to your account!` : `🎁 ${giftAmt(g)} sent to your account!`];
 const VN_SEC = 120, VN_TTL = 86400, VN_MAX = 3500000;   // 2 min, 24 h, ~2,6 Mo de son
 // Le son d'une note vocale : une clé à part qui expire d'elle-même au bout de 24 h ; on note la discussion pour vérifier qui peut l'écouter
 async function vnStore(env, sp, chatK) {
@@ -615,6 +622,7 @@ async function dmApi(req, env, me, path, b, cors) {
   const myName = t.who[me.email].name || "@" + tag, a = String(b.action || "");
   if (a !== "delete" && !(await frAre(env, me.email, peer.email))) throw new HttpErr(403, "Vous n'êtes pas encore amis : envoie une demande d'ami pour discuter en privé");
   const ping = (fr, en) => notify(env, [peer.email], lang => ({ title: myName, body: lang === "en" ? en : fr, url: "./?dm=" + tag, tag: "dm-" + tag }));
+  if (a === "payinfo") return json({ pay: await payOf(env, peer.email) }, 200, cors);   // ses moyens de paiement, pour lui envoyer de l'argent (entre amis seulement)
   if (["vote", "pick", "choose", "answer", "close"].includes(a) && t.msgs.some(x => x.id === b.mid && ["place", "dates", "poll"].includes(x.kind))) {
     const txt = await chatSpecialAct(env, t.msgs, b, tag, myName, [me.email, peer.email]); await kvP(env, k, t); if (txt) ping(txt, txt); return out();
   }
@@ -643,6 +651,7 @@ async function dmApi(req, env, me, path, b, cors) {
   t.read = t.read || {}; t.read[me.email] = Date.now();
   await kvP(env, k, t); await dmTouch(env, me.email, peer.email); await dmTouch(env, peer.email, me.email);
   if (sp && sp.kind === "voice") { ping("🎤 Note vocale", "🎤 Voice note"); return out(); }
+  if (sp && sp.kind === "gift") { ping(...giftPing(sp.gift)); return out(); }
   if (sp) { ping(sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Quelles dates t'arrangent ?" : sp.kind === "poll" ? `📊 Sondage : ${sp.poll.q}` : "🎁 Un bon plan à partager", sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Which dates suit you?" : sp.kind === "poll" ? `📊 Poll: ${sp.poll.q}` : "🎁 A deal to share"); return out(); }
   ping(m.kind === "idea" ? `💡 On finance ensemble « ${m.idea.title} » ?` : m.kind === "act" ? `📅 ${m.text || "Nouvelle activité"}` : m.text.slice(0, 140), m.kind === "idea" ? `💡 Shall we fund “${m.idea.title}” together?` : m.kind === "act" ? `📅 ${m.text || "New activity"}` : m.text.slice(0, 140));
   return out();
@@ -708,6 +717,7 @@ async function gcApi(req, env, me, path, b, cors) {
     return out();
   }
   const sp = chatSpecial(b, tag, mn);
+  if (sp && sp.kind === "gift") { g.msgs.push(sp); await save(); await touchAll(g); const [fr, en] = giftPing(sp.gift); notifyAll(g, `${mn} : ${fr}`, `${mn}: ${en}`); return out(); }
   if (sp && sp.kind === "voice") { await vnStore(env, sp, "gc:" + g.id); g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, `${mn} : 🎤 Note vocale`, `${mn}: 🎤 Voice note`); return out(); }
   if (sp) { g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, sp.kind === "place" ? `${mn} propose 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn} : 📅 quelles dates vous arrangent ?` : sp.kind === "poll" ? `${mn} : 📊 ${sp.poll.q}` : `${mn} partage un bon plan`, sp.kind === "place" ? `${mn} suggests 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn}: 📅 which dates suit you?` : sp.kind === "poll" ? `${mn}: 📊 ${sp.poll.q}` : `${mn} shared a deal`); return out(); }
   const m = { id: rid(10), from: tag, name: mn, at: Date.now() };
@@ -755,7 +765,7 @@ async function guestChat(req, env, url, cors) {
     if (offer && g.sq && offer.squads && offer.squads[g.sq]) { const q = offer.squads[g.sq]; sqV = { n: q.n, in: sqIn(q), deadline: q.deadline, reached: sqIn(q) >= q.n }; }
     return json({ chat: { title: g.title || "", members: Object.values(g.members).map(x => x.name), guests: Object.values(g.guests).filter(x => !x.claimed).map(x => x.name),
       rsvp: Object.entries(g.rsvp || {}).filter(([, v]) => v === "yes").map(([k]) => names[k] || "?"), myRsvp: who ? (g.rsvp || {})[who] || "" : "",
-      msgs: g.msgs.slice(-100).map(x => ({ ...x, ...(x.kind === "voice" ? { kind: "", voice: null, text: "🎤 Note vocale (à écouter dans l'appli Bourselle)" } : {}), mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
+      msgs: g.msgs.slice(-100).map(x => ({ ...x, ...(x.kind === "gift" ? { kind: "", text: "🎁 " + giftAmt(x.gift) + (x.gift.text ? " · " + x.gift.text : "") } : {}), ...(x.kind === "voice" ? { kind: "", voice: null, text: "🎤 Note vocale (à écouter dans l'appli Bourselle)" } : {}), mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
       me: me ? { gid, name: me.name } : null, when, offer: offer && !offer.deleted ? { id: offer.id, partner: offer.partner, title: offer.title, emoji: offer.emoji, city: offer.city || "", code: sqV && sqV.reached ? ((offer.tiers || []).slice().sort((a, b) => b.n - a.n).find(t => sqV.in >= t.n) || {}).code || offer.code || "" : offer.kind === "promo" ? offer.code || "" : "" } : null, squad: sqV, act: actV }, 200, cors);
   };
   if (req.method === "GET") return view();

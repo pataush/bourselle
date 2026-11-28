@@ -1899,3 +1899,11 @@ nav.tabs button[hidden] { display: none !important; }
 .vn-bar { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 28%, transparent); position: relative; overflow: hidden; }
 .vn-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: currentColor; opacity: 1; }
 .vn-t { font-variant-numeric: tabular-nums; font-size: 12px; opacity: .8; }
+/* Cadeau en argent */
+.bd-acts .bd-gift { grid-column: 1 / -1; font-size: .95rem; padding: 12px 6px; }
+.gf-amts { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.dm-card.dm-gift { text-align: center; align-items: center; background: linear-gradient(160deg, color-mix(in srgb, var(--good) 14%, var(--surface)), var(--surface)); }
+.dm-gift .gf-emo { font-size: 2rem; line-height: 1; }
+.dm-gift .gf-amt { font-size: 1.6rem; }
+.dm-gift p { margin: 4px 0; }
+.dm-gift .btn { margin-top: 6px; }

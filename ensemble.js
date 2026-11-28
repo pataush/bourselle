@@ -20,7 +20,7 @@ async function ensRefresh() {
     // Nouveaux messages : un petit mot tout de suite (en plus de la notification sur le téléphone)
     const fresh = DMS.filter(t => t.unread && !dmSeen.has(chatKey(t) + ":" + t.last.id) && !document.querySelector(`.dm-sheet[data-chat="${chatKey(t)}"]`));
     if (fresh.length) {
-      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "voice" ? "🎤 Note vocale" : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
+      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
       fresh.forEach(x => dmSeen.add(chatKey(x) + ":" + x.last.id)); try { localStorage.setItem("bourselle-dm-seen", JSON.stringify([...dmSeen].slice(-300))); } catch (e) {}
     }
     if (!ensRefresh.link) {
@@ -42,7 +42,7 @@ async function ensRefresh() {
 }
 
 // ---------- Entre proches : onglets « Discussions » et « Projets » ----------
-const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.del ? "Message supprimé" : t.last.text || ""}`;
+const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : t.last.del ? "Message supprimé" : t.last.text || ""}`;
 // Discussions archivées ou supprimées (pour moi seulement, gardé dans mes réglages, donc sur tous mes appareils)
 // Supprimée : disparaît de la liste jusqu'au prochain message. Archivée : rangée dans « Archivées ».
 const chatHid = () => (settings.chatHid = settings.chatHid && typeof settings.chatHid === "object" ? settings.chatHid : {});
@@ -132,7 +132,7 @@ function ensActCard(a) {
   const days = a.when ? Math.round((new Date(a.when) - new Date(todayISO())) / 864e5) : null;
   const when = days == null ? "" : days < 0 ? frDate(a.when) : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : days < 15 ? `dans ${days} j` : frDate(a.when).slice(0, 5);
   const last = (a.msgs || []).filter(m => m.from !== "sys" && (m.text || m.kind)).pop();
-  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.kind === "voice" ? "🎤 Note vocale" : last.text || ""}` : "";
+  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.kind === "voice" ? "🎤 Note vocale" : last.kind === "gift" && last.gift ? "🎁 Cadeau" : last.text || ""}` : "";
   const avs = a.members.slice(0, 6).map(m => `<span class="${m.st === "ok" ? "ok" : ""}" style="background:${favColor("@" + (m.tag || m.name))}" title="${esc(m.name || m.tag)}">${esc(favFirst(m.name || m.tag || "?").charAt(0).toUpperCase())}</span>`).join("");
   return `<div class="card act-card ep-pj" data-act="${esc(a.id)}" role="button" tabindex="0"><div class="act-top"><span class="act-emo">${esc(a.emoji || "📅")}</span><span class="act-tt"><b>${esc(a.title)}</b><small>On cotise ${esc(ensMoney(a.budget, a.cur))} à ${n}${a.place ? " · " + esc(a.place) : ""}</small></span>${when ? `<span class="ep-when">${esc(when)}</span>` : ""}</div>
     <div class="act-bar"><i style="width:${Math.min(100, Math.round(a.got / a.budget * 100))}%"></i></div>
@@ -411,12 +411,17 @@ function chatMsgHTML(m, ctx) {
       ${m.mine && !m.closed && voters ? `<button type="button" class="linkbtn" data-pclose="${esc(m.id)}">Clore le sondage</button>` : ""}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
   }
   if (m.kind === "voice" && typeof vnMsgHTML === "function") return vnMsgHTML(m, whoTag);
+  if (m.kind === "gift") { const g = m.gift || {};
+    return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<div class="dm-card dm-gift"><span class="gf-emo">🎁</span><small>${g.bday ? (m.mine ? "Ton cadeau d'anniversaire" : `Cadeau d'anniversaire de ${esc(who)}`) : (m.mine ? "Ton cadeau" : `Cadeau de ${esc(who)}`)}</small><b class="gf-amt">${esc(ensMoney(g.amount, g.cur))}</b>${g.text ? `<p>${esc(g.text)}</p>` : ""}<small class="hint">${m.mine ? "Envoyé de ta banque à la sienne" : "Envoyé directement sur ton compte : regarde ta banque 😉"}</small>${m.mine ? "" : `<button type="button" class="btn" data-gfthx="${esc(m.id)}">🙏 Dire merci</button>`}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   if (m.kind === "offer") { const o = typeof BPLANS !== "undefined" ? BPLANS.find(x => x.id === m.offer) : null; return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<button type="button" class="dm-card dm-actlink" data-dmoffer="${esc(m.offer)}"><small>🎁 Bon plan</small><b>${esc(o ? `${o.emoji} ${o.partner}` : "Bon plan")}</b>${o ? `<span class="hint">${esc(o.title)}</span>` : ""}${o && o.code ? `<span class="osh-code">Code <b>${esc(o.code)}</b></span>` : ""}${m.text ? `<span class="dm-otxt">${esc(m.text)}</span>` : ""}<span class="linkbtn">Voir ›</span></button><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   if (m.kind === "act") { const a = ACTS.find(x => x.id === m.act); return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<button type="button" class="dm-card dm-actlink" data-dmact="${esc(m.act)}"><small>📅 Activité</small><b>${esc(a ? `${a.emoji} ${a.title}` : m.text || "Activité")}</b><span class="linkbtn">Ouvrir ›</span></button><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<div class="dm-b">${linkify(m.text || "")}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
 }
 function chatMsgBind(box, ctx, upd) {
   if (typeof vnBind === "function") vnBind(box);
+  box.querySelectorAll("[data-gfthx]").forEach(b => b.onclick = async () => { try { await ctx.post({ text: "Merci beaucoup ! 🙏🥰" }); } catch (e) { toast(e.message); } });
+  { const seen = JSON.parse(localStorage.getItem("bourselle-gifts") || "[]"), fresh = ctx.d.msgs.filter(m => m.kind === "gift" && !m.mine && !seen.includes(m.id));
+    if (fresh.length) { try { localStorage.setItem("bourselle-gifts", JSON.stringify(seen.concat(fresh.map(m => m.id)).slice(-100))); } catch (e) {} if (typeof funConfetti === "function") setTimeout(funConfetti, 300); } }
   box.querySelectorAll("[data-dmvote]").forEach(b => b.onclick = async () => { try { await ctx.post({ action: "vote", mid: b.dataset.dmvote, v: b.dataset.v }); } catch (e) { toast(e.message); } });
   box.querySelectorAll("[data-pvote]").forEach(b => b.onclick = async () => { try { await ctx.post({ action: "vote", mid: b.dataset.pvote }); } catch (e) { toast(e.message); } });
   box.querySelectorAll("[data-pproj]").forEach(b => b.onclick = () => { const m = ctx.d.msgs.find(x => x.id === b.dataset.pproj); const dm = [...ctx.d.msgs].reverse().find(x => x.kind === "dates" && x.chosen >= 0);

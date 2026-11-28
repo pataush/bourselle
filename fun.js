@@ -93,7 +93,7 @@ function funBdays() {
   const up = () => { const t = todayISO(), y = Number(t.slice(0, 4)); return (settings.bdays || []).map(b => { let n = `${y}-${b.d}`; if (n < t) n = `${y + 1}-${b.d}`; return { ...b, next: n, in: daysUntil(n) }; }).sort((a, b) => a.in - b.in); };
   const when = n => n === 0 ? "aujourd'hui 🎉" : n === 1 ? "demain" : `dans ${n} jours`;
   const draw = () => { const L = up(); return L.length ? L.map((b, i) => `<div class="bd-row${b.in <= 7 ? " soon" : ""}"><span>🎂 <b>${esc(b.name)}</b> · ${esc(Number(b.d.slice(3)))} ${esc(MOIS[Number(b.d.slice(0, 2)) - 1])}${b.src === "tag" ? ` <small class="hint">via @${esc(b.tag)}</small>` : ""}<small class="bd-in">${esc(when(b.in))}</small>
-      ${b.in <= 30 && typeof socOn === "function" && socOn() ? `<span class="bd-go"><button type="button" class="linkbtn" data-bdg="cag" data-bi="${i}">🎁 Cagnotte</button><button type="button" class="linkbtn" data-bdg="ev" data-bi="${i}">🎉 Fête</button></span>` : ""}</span><button type="button" class="hbtn" data-bdx="${esc(key(b))}" aria-label="Retirer">✕</button></div>`).join("") : `<p class="hint">Aucun anniversaire pour l'instant.</p>`; };
+      ${b.in <= 30 && typeof socOn === "function" && socOn() ? `<span class="bd-go">${bdayTagOf(b) ? `<button type="button" class="linkbtn" data-bdg="gift" data-bi="${i}">💸 Offrir</button>` : ""}<button type="button" class="linkbtn" data-bdg="cag" data-bi="${i}">🎁 Cagnotte</button><button type="button" class="linkbtn" data-bdg="ev" data-bi="${i}">🎉 Fête</button></span>` : ""}</span><button type="button" class="hbtn" data-bdx="${esc(key(b))}" aria-label="Retirer">✕</button></div>`).join("") : `<p class="hint">Aucun anniversaire pour l'instant.</p>`; };
   const f = openForm(`<div class="f2"><h3>🎂 Anniversaires à venir</h3><div id="bdList">${draw()}</div>
     <div class="two" style="margin-top:12px"><div><label class="lbl" for="bdN">Prénom</label><input class="field" id="bdN" placeholder="ex. Léa"></div>
     <div><label class="lbl" for="bdD">Date</label><input class="field" id="bdD" type="date"></div></div>
@@ -136,12 +136,13 @@ function bdayCardHTML() {
   const dstr = `${["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][day.getDay()]} ${day.getDate()} ${MOIS[day.getMonth()]}`;
   return `<div class="card bd-card" data-bd="${esc(b.name + "|" + b.next)}"><button type="button" class="hbtn bd-x" id="bdX" aria-label="Masquer">✕</button>
     <div class="bd-top"><span class="bd-emo">🎂</span><div><b>Anniversaire de ${esc(first)} ${esc(when)}</b><small>${esc(dstr)} · on lui prépare quelque chose ?</small></div></div>
-    <div class="bd-acts"><button type="button" class="btn primary" id="bdCag">🎁 Cagnotte cadeau</button><button type="button" class="btn" id="bdEv">🎉 Organiser un événement</button></div>
+    <div class="bd-acts">${bdayTagOf(b) && typeof socOn === "function" && socOn() ? `<button type="button" class="btn primary bd-gift" id="bdGift">💸 Lui offrir de l'argent</button>` : ""}<button type="button" class="btn${bdayTagOf(b) && typeof socOn === "function" && socOn() ? "" : " primary"}" id="bdCag">🎁 Cagnotte cadeau</button><button type="button" class="btn" id="bdEv">🎉 Organiser un événement</button></div>
     <p class="hint bd-sec">🤫 Surprise : ${esc(first)} ne voit rien et ne fait pas partie des invités.</p></div>`;
 }
 // Cagnotte cadeau ou événement pour un anniversaire (la personne fêtée n'est pas proposée parmi les invités)
 function bdayGo(b, kind) {
   const first = favFirst(b.name), tag = bdayTagOf(b), fr = d => { const x = new Date(d + "T12:00:00"); return `${x.getDate()} ${MOIS[x.getMonth()]}`; };
+  if (kind === "gift") return bdayGift(b);
   if (kind === "cag") return editDeal(null, "cagnotte", { simple: true, title: `Cadeau pour ${first} 🎁`, deadline: b.next,
     desc: `Cagnotte surprise pour l'anniversaire de ${first} le ${fr(b.next)}. 🤫 Chut : ${first} n'est pas au courant, ne lui transmets pas le lien !`, exclude: tag ? [tag] : [] });
   return actNew({ head: `🎉 Fêter l'anniversaire de ${first}`, title: `Anniversaire de ${first}`, emoji: "🎂", when: b.next, exclude: tag ? [tag] : [],
@@ -153,7 +154,45 @@ function bdayBind(root) {
   const first = favFirst(b.name), tag = bdayTagOf(b), fr = d => { const x = new Date(d + "T12:00:00"); return `${x.getDate()} ${MOIS[x.getMonth()]}`; };
   c.querySelector("#bdX").onclick = () => { settings.bdayOff = settings.bdayOff || {}; settings.bdayOff[b.name + "|" + b.next] = 1; saveSettings(); render(); };
   c.querySelector("#bdCag").onclick = () => bdayGo(b, "cag");
+  { const g = c.querySelector("#bdGift"); if (g) g.onclick = () => bdayGo(b, "gift"); }
   c.querySelector("#bdEv").onclick = () => bdayGo(b, "ev");
+}
+
+// Lui offrir de l'argent : on choisit un montant et un petit mot, on paie depuis sa banque avec ses moyens de paiement
+// (Wero, IBAN, PayPal…), puis la personne est prévenue dans votre discussion. L'argent ne passe pas par Bourselle.
+async function bdayGift(b, pre) {
+  const first = favFirst(b.name), tag = b.tag || bdayTagOf(b), cur = baseCurrency();
+  if (!tag) { toast(`${first} n'a pas encore Bourselle`); return; }
+  if (!(typeof socOn === "function" && socOn())) { toast("Connecte-toi avec Google ou Microsoft pour offrir de l'argent à tes proches"); return; }
+  const birthday = b.in == null || b.in <= 31;
+  const f = openForm(`<div class="f2 gf-form"><h3>💸 Offrir de l'argent à ${esc(first)}</h3>
+    <p class="hint" style="margin:0 0 10px">Tu paies directement depuis ta banque, ${esc(first)} reçoit l'argent sur son compte et un petit mot dans Bourselle.</p>
+    <div class="gf-amts">${[10, 20, 30, 50].map(v => `<button type="button" class="chip" data-gfa="${v}" aria-pressed="false">${esc(ensMoney(v, cur))}</button>`).join("")}</div>
+    <label class="lbl" for="gfAmt">Montant</label><input class="field" id="gfAmt" inputmode="decimal" placeholder="ex. 20" value="${pre && pre.amount ? esc(String(pre.amount).replace(".", ",")) : ""}">
+    <label class="lbl" for="gfTxt">Ton petit mot</label><textarea class="field" id="gfTxt" rows="2" maxlength="200">${esc(birthday ? `Joyeux anniversaire ${first} ! 🎂 Fais-toi plaisir 🎁` : `Un petit cadeau pour toi ${first} 🎁`)}</textarea></div>`, () => {
+    const amount = parseAmount(f.querySelector("#gfAmt").value);
+    if (!(amount > 0)) { toast("Indique un montant"); return false; }
+    const text = f.querySelector("#gfTxt").value.trim();
+    setTimeout(() => bdayGiftPay({ first, tag, amount, cur, text, birthday }), 220);
+  });
+  f.querySelector("button[type=submit]").textContent = "Continuer";
+  f.querySelectorAll("[data-gfa]").forEach(x => x.onclick = () => { f.querySelectorAll("[data-gfa]").forEach(y => y.setAttribute("aria-pressed", y === x)); f.querySelector("#gfAmt").value = x.dataset.gfa; });
+}
+async function bdayGiftPay(g) {
+  let pay = null; try { pay = (await socApi("/dm/" + encodeURIComponent(g.tag), { method: "POST", body: JSON.stringify({ action: "payinfo" }) })).pay; } catch (e) { toast(e.message); return; }
+  const tell = async () => {
+    try { await socApi("/dm/" + encodeURIComponent(g.tag), { method: "POST", body: JSON.stringify({ name: typeof ensName === "function" ? ensName() : "", gift: { amount: g.amount, cur: g.cur, text: g.text, bday: g.birthday } }) }); }
+    catch (e) { toast(e.message); return; }
+    if (typeof funConfetti === "function") funConfetti();
+    toast(`🎁 ${g.first} est prévenu·e`);
+    setTimeout(() => dmOpen(g.tag, g.first), 600);
+  };
+  if (pay) return showPay(pay, g.amount, g.birthday ? `Joyeux anniversaire ${g.first} !` : `Cadeau pour ${g.first}`, g.first, tell);
+  // Pas encore de moyens de paiement : on paie comme d'habitude (Wero avec son numéro, virement…), puis on prévient
+  const f = openForm(`<div class="f2"><h3>💸 ${esc(ensMoney(g.amount, g.cur))} pour ${esc(g.first)}</h3>
+    <p>${esc(g.first)} n'a pas encore indiqué ses moyens de paiement dans Bourselle.</p>
+    <p class="hint">Envoie l'argent depuis ta banque comme d'habitude (Wero avec son numéro, virement…), puis touche « C'est envoyé » : ${esc(g.first)} recevra ton petit mot.</p></div>`, () => { tell(); });
+  f.querySelector("button[type=submit]").textContent = "C'est envoyé, le prévenir";
 }
 
 // ---------- Célébrations ----------
