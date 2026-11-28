@@ -273,7 +273,7 @@ function chatBtnSync() {
 const chatKey = t => t.gid ? "g:" + t.gid : t.tag;
 const chatPath = ref => ref.gid ? "/gc/" + ref.gid : "/dm/" + encodeURIComponent(ref.tag);
 const chatTitle = t => t.gid ? (t.title || t.members.map(m => favFirst(m.name || m.tag)).join(", ")) : (t.name || "@" + t.tag);
-const chatNorm = (ref, j) => ref.gid ? { msgs: j.gc.msgs, title: j.gc.title, members: j.gc.members, guests: j.gc.guests || [], rsvp: j.gc.rsvp || {}, offer: j.gc.offer || "" } : { msgs: j.msgs, peer: j.peer };
+const chatNorm = (ref, j) => ref.gid ? { msgs: j.gc.msgs, title: j.gc.title, members: j.gc.members, guests: j.gc.guests || [], rsvp: j.gc.rsvp || {}, offer: j.gc.offer || "", readBy: Number(j.gc.readOthers) || 0 } : { msgs: j.msgs, peer: j.peer, readBy: Number(j.readByPeer) || 0 };
 const dmOpen = (tag, nameHint) => chatOpen({ tag, nameHint });
 const gcOpen = gid => chatOpen({ gid });
 async function chatOpen(ref) {
@@ -311,11 +311,13 @@ async function chatOpen(ref) {
   draw();
   const send = async () => {
     const ta = f.querySelector("#dmText"), text = ta.value.trim(); if (!text) return;
+    if (ctx.editing) { const mid = ctx.editing; try { await post({ action: "edit", mid, text }); chatEditStop(f, ctx); } catch (e) { toast(e.message); if (e.status === 409) chatEditStop(f, ctx); } return; }
     ta.value = ""; ta.style.height = "";
     try { await post({ text }); chatSeenNow(ref); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
   };
   f.querySelector("#dmSend").onclick = send;
   if (typeof vnMicInit === "function") vnMicInit(f, post);
+  chatHold(f, ctx);
   const ta = f.querySelector("#dmText");
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !/Mobi/.test(navigator.userAgent)) { e.preventDefault(); send(); } });
   ta.addEventListener("input", () => { ta.style.height = ""; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
@@ -390,7 +392,59 @@ function chatAddPeople(f, ctx) {
   };
   setTimeout(() => w.scrollIntoView({ block: "nearest" }), 50);
 }
+// Mes messages : un repère pour l'appui long, et « modifié » sous un message corrigé
 function chatMsgHTML(m, ctx) {
+  let h = chatMsgHTML0(m, ctx);
+  if (m.mine && !m.del && m.from !== "sys") h = h.replace('<div class="dm-m', `<div data-mid="${esc(m.id)}" class="dm-m`);
+  if (m.edited && !m.del) h = h.replace(/(<small class="dm-t">[^<]*)(<\/small><\/div>)$/, "$1 · modifié$2");
+  return h;
+}
+// Appui long sur un de mes messages : modifier (texte) ou supprimer, tant que personne ne l'a lu
+function chatHold(f, ctx) {
+  const box = f.querySelector("#dmBox"); if (!box) return;
+  let tm = null, x0 = 0, y0 = 0;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  box.addEventListener("pointerdown", e => {
+    const el = e.target.closest(".dm-m[data-mid]"); if (!el || e.target.closest("button, a, input")) return;
+    x0 = e.clientX; y0 = e.clientY; stop(); tm = setTimeout(() => { tm = null; chatMsgMenu(f, ctx, el); }, 480);
+  });
+  box.addEventListener("pointermove", e => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+  ["pointerup", "pointercancel", "scroll"].forEach(ev => box.addEventListener(ev, stop, true));
+  box.addEventListener("contextmenu", e => { const el = e.target.closest(".dm-m[data-mid]"); if (!el) return; e.preventDefault(); stop(); chatMsgMenu(f, ctx, el); });
+}
+function chatMsgMenu(f, ctx, el) {
+  const m = ctx.d.msgs.find(x => x.id === el.dataset.mid); if (!m || m.del) return;
+  if (m.at <= (ctx.d.readBy || 0)) { toast(ctx.group ? "Déjà lu : tu ne peux plus le modifier ni le supprimer" : `${favFirst(ctx.name)} l'a déjà lu : tu ne peux plus le modifier ni le supprimer`); return; }
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  f.querySelectorAll(".dm-pop").forEach(x => x.remove());
+  const pop = document.createElement("div"); pop.className = "dm-pop";
+  pop.innerHTML = `${!m.kind ? `<button type="button" data-mm="edit">✏️ Modifier</button>` : ""}<button type="button" data-mm="del" class="bad">🗑️ Supprimer</button><small>Possible tant que ${ctx.group ? "personne ne l'a lu" : `${esc(favFirst(ctx.name))} ne l'a pas lu`}</small>`;
+  el.classList.add("held"); el.appendChild(pop); setTimeout(() => pop.scrollIntoView({ block: "nearest", behavior: "smooth" }), 20);
+  const close = () => { pop.remove(); el.classList.remove("held"); document.removeEventListener("pointerdown", out, true); };
+  const out = e => { if (!pop.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
+  pop.querySelector("[data-mm=del]").onclick = async () => { close(); try { await ctx.post({ action: "delete", mid: m.id }); toast("Message supprimé"); } catch (e) { toast(e.message); } };
+  const ed = pop.querySelector("[data-mm=edit]"); if (ed) ed.onclick = () => { close(); chatEditStart(f, ctx, m); };
+}
+function chatEditStart(f, ctx, m) {
+  const ta = f.querySelector("#dmText"), inp = f.querySelector(".dm-in"); if (!ta || !inp) return;
+  chatEditStop(f, ctx);
+  ctx.editing = m.id;
+  const bar = document.createElement("div"); bar.className = "dm-editbar";
+  bar.innerHTML = `<span>✏️ Modifier le message</span><button type="button" class="linkbtn" id="dmEdNo">Annuler</button>`;
+  inp.before(bar); bar.querySelector("#dmEdNo").onclick = () => chatEditStop(f, ctx);
+  ta.value = m.text || ""; ta.dispatchEvent(new Event("input")); ta.focus();
+  const mic = f.querySelector("#dmMic"); if (mic) mic.hidden = true;
+  f.querySelector("#dmSend").textContent = "✓";
+}
+function chatEditStop(f, ctx) {
+  if (!ctx.editing) return; ctx.editing = null;
+  f.querySelectorAll(".dm-editbar").forEach(x => x.remove());
+  const ta = f.querySelector("#dmText"); if (ta) { ta.value = ""; ta.style.height = ""; }
+  const mic = f.querySelector("#dmMic"); if (mic && typeof vnOK === "function" && vnOK()) mic.hidden = false;
+  const s = f.querySelector("#dmSend"); if (s) s.textContent = "➤";
+}
+function chatMsgHTML0(m, ctx) {
   if (m.from === "sys") return `<div class="dm-sys">${esc(m.text)}</div>`;
   const nameOf = tg => { if (tg === SOC.tag) return "Toi"; if (String(tg).startsWith("g:")) { const gx = (ctx.d.guests || []).find(y => y.id === tg); return (gx ? gx.name : m.name || "Invité") + " (sans l'appli)"; } if (!ctx.group) return favFirst(ctx.name); const x = ctx.d.members.find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : m.name || tg); };
   const who = m.mine ? "Toi" : nameOf(m.from), whoTag = !m.mine && ctx.group ? `<small class="dm-who">${esc(who)}</small>` : "";
