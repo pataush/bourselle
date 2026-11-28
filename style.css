@@ -1884,3 +1884,18 @@ nav.tabs button[hidden] { display: none !important; }
 .fr-badge-w { width: 100%; text-align: center; margin-top: 8px; }
 .fr-pend { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 22%, transparent); font-weight: 700; font-size: .84rem; }
 .fr-badge-btn { padding: 8px 14px; font-size: .88rem; }
+/* Notes vocales */
+.dm-in .dm-mic { padding: 0 12px; font-size: 18px; }
+.vn-rec { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 44px; padding: 0 0 0 4px; }
+.vn-rec .btn { height: 44px; padding: 0 14px; }
+.vn-rec .vn-c { font-variant-numeric: tabular-nums; min-width: 40px; }
+.vn-rec .hint { flex: 1; font-size: 12px; line-height: 1.25; }
+.vn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad, #d33); animation: vnBlink 1s infinite; flex: none; }
+.vn-dot.off { animation: none; opacity: .35; }
+@keyframes vnBlink { 50% { opacity: .25; } }
+.dm-b.dm-vn { display: flex; align-items: center; gap: 10px; min-width: 190px; padding: 6px 12px 6px 6px; }
+.vn-play { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--good); color: #fff; font-size: 14px; flex: none; cursor: pointer; }
+.dm-m.me .vn-play { background: rgba(255,255,255,.25); }
+.vn-bar { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 28%, transparent); position: relative; overflow: hidden; }
+.vn-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: currentColor; opacity: 1; }
+.vn-t { font-variant-numeric: tabular-nums; font-size: 12px; opacity: .8; }

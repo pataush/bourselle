@@ -436,8 +436,29 @@ function chatSpecial(b, from, name) {
     if (opts.length < 2) throw new HttpErr(400, "propose au moins 2 réponses");
     return { id: rid(10), from, name, at: Date.now(), kind: "poll", poll: { q, opts, multi: !!b.poll.multi }, answers: {} };
   }
+  // Note vocale : 2 minutes au plus ; le son est gardé à part 24 h puis effacé tout seul (voir vnStore)
+  if (b.voice && typeof b.voice === "object") {
+    const data = String(b.voice.data || ""), mime = (/^audio\/(mp4|webm|ogg|mpeg|aac|x-m4a)\b/i.exec(String(b.voice.mime || "")) || [""])[0].toLowerCase(), dur = Math.round(Number(b.voice.dur) || 0);
+    if (!mime || data.length < 100 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpErr(400, "note vocale illisible");
+    if (data.length > VN_MAX || dur > VN_SEC + 3) throw new HttpErr(413, "note vocale trop longue : 2 minutes au plus");
+    const at = Date.now();
+    return { id: rid(10), from, name, at, kind: "voice", voice: { id: rid(24).slice(0, 16), dur: Math.max(1, Math.min(VN_SEC, dur)), mime }, exp: at + VN_TTL * 1000, _data: data };
+  }
   if (b.offerRef && /^[a-z0-9]{10}$/.test(b.offerRef)) return { id: rid(10), from, name, at: Date.now(), kind: "offer", offer: b.offerRef, text: dmTxt(b.text).slice(0, 160) };
   return null;
+}
+const VN_SEC = 120, VN_TTL = 86400, VN_MAX = 3500000;   // 2 min, 24 h, ~2,6 Mo de son
+// Le son d'une note vocale : une clé à part qui expire d'elle-même au bout de 24 h ; on note la discussion pour vérifier qui peut l'écouter
+async function vnStore(env, sp, chatK) {
+  if (!sp || sp.kind !== "voice") return;
+  await env.CODES.put("vn:" + sp.voice.id, sp._data, { expirationTtl: VN_TTL, metadata: { mime: sp.voice.mime, c: chatK } }); delete sp._data;
+}
+async function vnGet(env, me, id, cors) {
+  const r = await env.CODES.getWithMetadata("vn:" + id), c = (r && r.metadata && r.metadata.c) || "";
+  let ok = false;
+  if (r && r.value) { if (c.startsWith("dm:")) ok = c.slice(3).split("|").includes(me.email); else if (c.startsWith("gc:")) { const g = await kvJ(env, c); ok = !!(g && g.members && g.members[me.email]); } }
+  if (!ok) throw new HttpErr(404, "note vocale effacée (24 h)");
+  return json({ data: r.value, mime: r.metadata.mime || "audio/mp4" }, 200, { ...cors, "cache-control": "private, max-age=86400" });
 }
 // Votes, coches et choix sur ces messages (renvoie un texte de notification, ou "")
 async function chatSpecialAct(env, msgs, b, who, whoName, members) {
@@ -567,7 +588,7 @@ async function frApi(req, env, me, path, b, cors) {
 const dmKey = (a, b) => "dm:" + [a, b].sort().join("|");
 const dmTxt = v => String(v || "").replace(/[<>]/g, "").replace(/[ \t]+/g, " ").trim().slice(0, 1000);
 async function dmPeer(env, tag) { const em = await env.CODES.get("tag:" + tag); if (!em) throw new HttpErr(404, "@" + tag + " introuvable"); const meta = ((await env.CODES.list({ prefix: "tag:" + tag, limit: 1 })).keys || [])[0]; return { email: em, tag, name: (meta && meta.metadata && meta.metadata.n) || "" }; }
-const dmView = (m, myTag) => ({ ...m, mine: m.from === myTag });
+const dmView = (m, myTag) => m.kind === "voice" && m.exp < Date.now() ? { ...m, voice: { dur: m.voice.dur }, gone: true, mine: m.from === myTag } : { ...m, mine: m.from === myTag };
 async function dmTouch(env, owner, other) { const k = "dms:" + owner, l = (await listOf(env, k)).filter(x => x !== other); l.unshift(other); await kvP(env, k, l.slice(0, 100)); }
 async function dmApi(req, env, me, path, b, cors) {
   const tag = await myTag(env, me); if (!tag) throw new HttpErr(400, "choisis d'abord ton @tag");
@@ -607,7 +628,7 @@ async function dmApi(req, env, me, path, b, cors) {
     if (!/^[a-z0-9]{12}$/.test(b.act || "")) throw new HttpErr(400, "activité inconnue");
     m.act = b.act; await kvP(env, k, t); return out();
   }
-  if (a === "delete") { const m = t.msgs.find(x => x.id === b.mid && x.from === tag); if (m) { m.text = ""; m.del = true; delete m.idea; await kvP(env, k, t); } return out(); }
+  if (a === "delete") { const m = t.msgs.find(x => x.id === b.mid && x.from === tag); if (m) { if (m.voice && m.voice.id) await env.CODES.delete("vn:" + m.voice.id); m.text = ""; m.del = true; delete m.idea; delete m.voice; await kvP(env, k, t); } return out(); }
   // Nouveau message : texte, idée (titre, budget, date), ou lien vers une activité
   const sp = chatSpecial(b, tag, myName);
   const m = sp || { id: rid(10), from: tag, at: Date.now() };
@@ -617,9 +638,11 @@ async function dmApi(req, env, me, path, b, cors) {
     m.kind = "idea"; m.idea = { title, budget: Math.max(0, num(b.idea.budget) || 0), cur: /^[A-Z]{3}$/.test(b.idea.cur || "") ? b.idea.cur : "EUR", when: isoOk(b.idea.when) ? b.idea.when : "", note: dmTxt(b.idea.note).slice(0, 300) }; m.votes = { [tag]: "yes" };
   } else if (b.act) { if (!/^[a-z0-9]{12}$/.test(b.act)) throw new HttpErr(400, "activité inconnue"); m.kind = "act"; m.act = b.act; m.text = dmTxt(b.text).slice(0, 120); }
   else { m.text = dmTxt(b.text); if (!m.text) throw new HttpErr(400, "message vide"); }
+  await vnStore(env, sp, k);
   t.msgs.push(m); if (t.msgs.length > 400) t.msgs = t.msgs.slice(-400);
   t.read = t.read || {}; t.read[me.email] = Date.now();
   await kvP(env, k, t); await dmTouch(env, me.email, peer.email); await dmTouch(env, peer.email, me.email);
+  if (sp && sp.kind === "voice") { ping("🎤 Note vocale", "🎤 Voice note"); return out(); }
   if (sp) { ping(sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Quelles dates t'arrangent ?" : sp.kind === "poll" ? `📊 Sondage : ${sp.poll.q}` : "🎁 Un bon plan à partager", sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Which dates suit you?" : sp.kind === "poll" ? `📊 Poll: ${sp.poll.q}` : "🎁 A deal to share"); return out(); }
   ping(m.kind === "idea" ? `💡 On finance ensemble « ${m.idea.title} » ?` : m.kind === "act" ? `📅 ${m.text || "Nouvelle activité"}` : m.text.slice(0, 140), m.kind === "idea" ? `💡 Shall we fund “${m.idea.title}” together?` : m.kind === "act" ? `📅 ${m.text || "New activity"}` : m.text.slice(0, 140));
   return out();
@@ -685,6 +708,7 @@ async function gcApi(req, env, me, path, b, cors) {
     return out();
   }
   const sp = chatSpecial(b, tag, mn);
+  if (sp && sp.kind === "voice") { await vnStore(env, sp, "gc:" + g.id); g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, `${mn} : 🎤 Note vocale`, `${mn}: 🎤 Voice note`); return out(); }
   if (sp) { g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, sp.kind === "place" ? `${mn} propose 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn} : 📅 quelles dates vous arrangent ?` : sp.kind === "poll" ? `${mn} : 📊 ${sp.poll.q}` : `${mn} partage un bon plan`, sp.kind === "place" ? `${mn} suggests 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn}: 📅 which dates suit you?` : sp.kind === "poll" ? `${mn}: 📊 ${sp.poll.q}` : `${mn} shared a deal`); return out(); }
   const m = { id: rid(10), from: tag, name: mn, at: Date.now() };
   if (b.idea) { const title = dmTxt(b.idea.title).slice(0, 80); if (!title) throw new HttpErr(400, "dis ce que vous voulez financer"); m.kind = "idea"; m.idea = { title, budget: Math.max(0, num(b.idea.budget) || 0), cur: /^[A-Z]{3}$/.test(b.idea.cur || "") ? b.idea.cur : "EUR", when: isoOk(b.idea.when) ? b.idea.when : "", note: dmTxt(b.idea.note).slice(0, 300) }; m.votes = { [tag]: "yes" }; }
@@ -731,7 +755,7 @@ async function guestChat(req, env, url, cors) {
     if (offer && g.sq && offer.squads && offer.squads[g.sq]) { const q = offer.squads[g.sq]; sqV = { n: q.n, in: sqIn(q), deadline: q.deadline, reached: sqIn(q) >= q.n }; }
     return json({ chat: { title: g.title || "", members: Object.values(g.members).map(x => x.name), guests: Object.values(g.guests).filter(x => !x.claimed).map(x => x.name),
       rsvp: Object.entries(g.rsvp || {}).filter(([, v]) => v === "yes").map(([k]) => names[k] || "?"), myRsvp: who ? (g.rsvp || {})[who] || "" : "",
-      msgs: g.msgs.slice(-100).map(x => ({ ...x, mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
+      msgs: g.msgs.slice(-100).map(x => ({ ...x, ...(x.kind === "voice" ? { kind: "", voice: null, text: "🎤 Note vocale (à écouter dans l'appli Bourselle)" } : {}), mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
       me: me ? { gid, name: me.name } : null, when, offer: offer && !offer.deleted ? { id: offer.id, partner: offer.partner, title: offer.title, emoji: offer.emoji, city: offer.city || "", code: sqV && sqV.reached ? ((offer.tiers || []).slice().sort((a, b) => b.n - a.n).find(t => sqV.in >= t.n) || {}).code || offer.code || "" : offer.kind === "promo" ? offer.code || "" : "" } : null, squad: sqV, act: actV }, 200, cors);
   };
   if (req.method === "GET") return view();
@@ -1700,6 +1724,7 @@ async function social(req, env, url, cors) {
   }
   // Messagerie entre proches, et activités qu'on finance ensemble
   if (path === "/friends" || /^\/friends\/(accept|decline|remove|seed)$/.test(path)) return frApi(req, env, me, path, body, cors);
+  if (/^\/vn\/[a-z0-9]{16}$/.test(path) && req.method === "GET") return vnGet(env, me, path.slice(4), cors);
   if (path === "/dm" || /^\/dm\/[a-z0-9][a-z0-9_-]{2,23}$/.test(path)) return dmApi(req, env, me, path, body, cors);
   if (path === "/gc" || /^\/gc\/[a-z0-9]{12}$/.test(path)) return gcApi(req, env, me, path, body, cors);
   if (path === "/acts" || /^\/acts\/[a-z0-9]{12}$/.test(path)) return actApi(req, env, me, path, body, cors);
@@ -2209,7 +2234,7 @@ const WORKER = {
         try { return await offersApi(req, env, url, cors); }
         catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
       }
-      if (/^\/(me|tag|claims|search|groups|deals|projects|challenges|dm|gc|acts|avatars|bdays|friends)(\/|$)/.test(url.pathname)) {
+      if (/^\/(me|tag|claims|search|groups|deals|projects|challenges|dm|gc|acts|avatars|bdays|friends|vn)(\/|$)/.test(url.pathname)) {
         try { return await social(req, env, url, cors); }
         catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
       }

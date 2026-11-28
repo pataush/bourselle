@@ -20,7 +20,7 @@ async function ensRefresh() {
     // Nouveaux messages : un petit mot tout de suite (en plus de la notification sur le téléphone)
     const fresh = DMS.filter(t => t.unread && !dmSeen.has(chatKey(t) + ":" + t.last.id) && !document.querySelector(`.dm-sheet[data-chat="${chatKey(t)}"]`));
     if (fresh.length) {
-      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
+      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "voice" ? "🎤 Note vocale" : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
       fresh.forEach(x => dmSeen.add(chatKey(x) + ":" + x.last.id)); try { localStorage.setItem("bourselle-dm-seen", JSON.stringify([...dmSeen].slice(-300))); } catch (e) {}
     }
     if (!ensRefresh.link) {
@@ -42,7 +42,7 @@ async function ensRefresh() {
 }
 
 // ---------- Entre proches : onglets « Discussions » et « Projets » ----------
-const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.del ? "Message supprimé" : t.last.text || ""}`;
+const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.del ? "Message supprimé" : t.last.text || ""}`;
 // Discussions archivées ou supprimées (pour moi seulement, gardé dans mes réglages, donc sur tous mes appareils)
 // Supprimée : disparaît de la liste jusqu'au prochain message. Archivée : rangée dans « Archivées ».
 const chatHid = () => (settings.chatHid = settings.chatHid && typeof settings.chatHid === "object" ? settings.chatHid : {});
@@ -132,7 +132,7 @@ function ensActCard(a) {
   const days = a.when ? Math.round((new Date(a.when) - new Date(todayISO())) / 864e5) : null;
   const when = days == null ? "" : days < 0 ? frDate(a.when) : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : days < 15 ? `dans ${days} j` : frDate(a.when).slice(0, 5);
   const last = (a.msgs || []).filter(m => m.from !== "sys" && (m.text || m.kind)).pop();
-  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.text || ""}` : "";
+  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.kind === "voice" ? "🎤 Note vocale" : last.text || ""}` : "";
   const avs = a.members.slice(0, 6).map(m => `<span class="${m.st === "ok" ? "ok" : ""}" style="background:${favColor("@" + (m.tag || m.name))}" title="${esc(m.name || m.tag)}">${esc(favFirst(m.name || m.tag || "?").charAt(0).toUpperCase())}</span>`).join("");
   return `<div class="card act-card ep-pj" data-act="${esc(a.id)}" role="button" tabindex="0"><div class="act-top"><span class="act-emo">${esc(a.emoji || "📅")}</span><span class="act-tt"><b>${esc(a.title)}</b><small>On cotise ${esc(ensMoney(a.budget, a.cur))} à ${n}${a.place ? " · " + esc(a.place) : ""}</small></span>${when ? `<span class="ep-when">${esc(when)}</span>` : ""}</div>
     <div class="act-bar"><i style="width:${Math.min(100, Math.round(a.got / a.budget * 100))}%"></i></div>
@@ -289,7 +289,7 @@ async function chatOpen(ref) {
     ${group && d.guests && d.guests.length ? `<p class="hint dm-guests">Sans l'appli : ${d.guests.map(x => esc(x.name)).join(", ")}</p>` : ""}
     <div class="dm-box" id="dmBox"></div>
     <div class="dm-tools"><button type="button" class="btn" id="dmPlace">📍 Lieu</button><button type="button" class="btn" id="dmDates">📅 Dates</button><button type="button" class="btn" id="dmPoll">📊 Sondage</button><button type="button" class="btn" id="dmIdea">💡 Financer</button></div>
-    <div class="dm-in"><textarea class="field" id="dmText" rows="1" maxlength="1000" placeholder="Écris un message…"></textarea><button type="button" class="btn primary" id="dmSend" aria-label="Envoyer">➤</button></div>
+    <div class="dm-in"><textarea class="field" id="dmText" rows="1" maxlength="1000" placeholder="Écris un message…"></textarea><button type="button" class="btn dm-mic" id="dmMic" aria-label="Note vocale">🎤</button><button type="button" class="btn primary" id="dmSend" aria-label="Envoyer">➤</button></div>
     ${group ? `<button type="button" class="linkbtn" id="dmLeave" style="margin-top:10px;color:var(--bad)">Quitter la discussion</button>` : ""}</div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
   let last = "";
@@ -312,6 +312,7 @@ async function chatOpen(ref) {
     try { await post({ text }); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
   };
   f.querySelector("#dmSend").onclick = send;
+  if (typeof vnMicInit === "function") vnMicInit(f, post);
   const ta = f.querySelector("#dmText");
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !/Mobi/.test(navigator.userAgent)) { e.preventDefault(); send(); } });
   ta.addEventListener("input", () => { ta.style.height = ""; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
@@ -409,11 +410,13 @@ function chatMsgHTML(m, ctx) {
       <small class="hint">${m.closed ? `Sondage terminé · ${voters} réponse${voters > 1 ? "s" : ""}` : voters ? `${voters} réponse${voters > 1 ? "s" : ""}${mine.size ? " · touche pour changer" : ""}` : "Personne n'a encore répondu"}</small>
       ${m.mine && !m.closed && voters ? `<button type="button" class="linkbtn" data-pclose="${esc(m.id)}">Clore le sondage</button>` : ""}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
   }
+  if (m.kind === "voice" && typeof vnMsgHTML === "function") return vnMsgHTML(m, whoTag);
   if (m.kind === "offer") { const o = typeof BPLANS !== "undefined" ? BPLANS.find(x => x.id === m.offer) : null; return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<button type="button" class="dm-card dm-actlink" data-dmoffer="${esc(m.offer)}"><small>🎁 Bon plan</small><b>${esc(o ? `${o.emoji} ${o.partner}` : "Bon plan")}</b>${o ? `<span class="hint">${esc(o.title)}</span>` : ""}${o && o.code ? `<span class="osh-code">Code <b>${esc(o.code)}</b></span>` : ""}${m.text ? `<span class="dm-otxt">${esc(m.text)}</span>` : ""}<span class="linkbtn">Voir ›</span></button><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   if (m.kind === "act") { const a = ACTS.find(x => x.id === m.act); return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<button type="button" class="dm-card dm-actlink" data-dmact="${esc(m.act)}"><small>📅 Activité</small><b>${esc(a ? `${a.emoji} ${a.title}` : m.text || "Activité")}</b><span class="linkbtn">Ouvrir ›</span></button><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<div class="dm-b">${linkify(m.text || "")}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
 }
 function chatMsgBind(box, ctx, upd) {
+  if (typeof vnBind === "function") vnBind(box);
   box.querySelectorAll("[data-dmvote]").forEach(b => b.onclick = async () => { try { await ctx.post({ action: "vote", mid: b.dataset.dmvote, v: b.dataset.v }); } catch (e) { toast(e.message); } });
   box.querySelectorAll("[data-pvote]").forEach(b => b.onclick = async () => { try { await ctx.post({ action: "vote", mid: b.dataset.pvote }); } catch (e) { toast(e.message); } });
   box.querySelectorAll("[data-pproj]").forEach(b => b.onclick = () => { const m = ctx.d.msgs.find(x => x.id === b.dataset.pproj); const dm = [...ctx.d.msgs].reverse().find(x => x.kind === "dates" && x.chosen >= 0);
