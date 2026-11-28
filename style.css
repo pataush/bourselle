@@ -1868,3 +1868,7 @@ nav.tabs button[hidden] { display: none !important; }
 .st-card .act-bar { margin-bottom: 4px; }
 .tb-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; margin-bottom: 12px; border: 1px dashed var(--accent); }
 .tb-card .dm-cta { align-items: center; }
+/* Mode essai : bandeau avec « Sauvegarder » toujours visible */
+.trial-bn { display: flex; flex-direction: column; gap: 8px; }
+.trial-acts { display: flex; gap: 8px; } .trial-acts .btn { flex: 1; padding: 8px 10px; font-size: .86rem; }
+.trial-acts .btn:not(.primary) { background: rgba(255,255,255,.55); }

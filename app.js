@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "170";
+const APP_VERSION = "171";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -3703,6 +3703,12 @@ function backupDownload() {
   saveFile(`bourselle-sauvegarde-${todayISO()}.json`, JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1));
   try { localStorage.setItem("bourselle-backup-at", String(Date.now())); } catch (e) {}
 }
+// Mode essai : bouton « Sauvegarder » toujours visible dans le bandeau du haut
+document.addEventListener("click", e => {
+  const sv = e.target.closest("[data-trsave]"), ac = e.target.closest("[data-tracc]");
+  if (sv) { backupDownload(); toast("💾 Sauvegarde téléchargée ✓ Range-la dans Fichiers"); if (tab === "home") render(); }
+  else if (ac) { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); }
+});
 // Mode essai : les données ne sont que sur ce téléphone. Avant de quitter, on propose de les garder.
 function leaveTrialAsk() {
   const has = allItems().length || Object.keys(groups || {}).length || Object.keys(debts || {}).length;
@@ -3749,7 +3755,7 @@ async function connect(id, interactive, existing, claim) {
     localStorage.setItem("mb-provider", id);
     // Un seul appareil à la fois : se connecter ici déconnecte les autres ; une reprise automatique vérifie qu'on est toujours l'appareil actif.
     // Plusieurs appareils peuvent être connectés en même temps : les enregistrements sont fusionnés (voir merge3).
-    banner = id === "local" ? `<div class="banner">Mode démo : tes données restent dans ce navigateur. Connecte-toi avec Google ou Microsoft (Paramètres › Mon compte) pour les garder dans ton Drive : elles y seront transférées.</div>` : "";
+    banner = id === "local" ? `<div class="banner trial-bn"><span>Mode essai : tes données ne sont que sur ce téléphone.</span><span class="trial-acts"><button type="button" class="btn primary" data-trsave="1">💾 Sauvegarder</button><button type="button" class="btn" data-tracc="1">Créer mon compte</button></span></div>` : "";
     setSync("", "Chargement…");
     const r = await st.load();
     version = r.version; setBase(r.data);
