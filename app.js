@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "171";
+const APP_VERSION = "172";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -609,6 +609,7 @@ async function mergeRemoteIfChanged() {
 }
 function saveNow() { clearTimeout(saveTimer); if (dirty) flush(); }   // suppressions : enregistrer sans attendre
 function scheduleSave() {
+  if (typeof bkAuto === "function") bkAuto();
   dirty = true; setSync("", "Modifications en attente…"); keepPending();
   clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
 }
@@ -994,6 +995,7 @@ function renderReglages() {
     <p class="hint">Sauvegarde complète (budgets, abonnements, dettes…), sans les factures qui restent dans ton Drive.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="dlAll">Sauvegarde complète (JSON)</button>
     <label class="btn" for="importFile" style="cursor:pointer">Importer un fichier</label><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+    ${bkFsOK() ? `<p class="hint" style="margin-bottom:0">La sauvegarde réécrit toujours le même fichier, choisi une fois. <button type="button" class="linkbtn" id="bkChange">Choisir un autre fichier</button></p>` : ""}
     <p class="hint">Importer ajoute les données du fichier (par exemple l'export de l'ancienne version) à celles que tu as déjà, sans rien effacer.</p></div>
     <div class="card"><h2>Installer sur ton téléphone</h2><p class="hint" style="margin:0">iPhone : dans Safari, bouton Partager puis « Sur l'écran d'accueil ». Android : dans Chrome, menu ⋮ puis « Ajouter à l'écran d'accueil ».</p>
 </div>
@@ -1061,6 +1063,7 @@ function renderReglages() {
   document.getElementById("warnDays").onchange = e => { const v = parseInt(e.target.value, 10); if (v > 0 && v < 1000) { settings.warnDays = v; saveSettings(); render(); } else e.target.value = warnDays(); };
   document.getElementById("dl").onclick = exportCSV;
   document.getElementById("dlAll").onclick = () => backupDownload();
+  { const bc = document.getElementById("bkChange"); if (bc) bc.onclick = () => bkWriteSame(true, true); }
   document.getElementById("importFile").onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = "";
     if (!f) return;
@@ -3697,12 +3700,51 @@ function hideLogin() {
 // Mode essai → compte Google / Microsoft : les données d'essai sont transférées dans le cloud.
 const MIGRATE_KEY = "bourselle-migrate", DEMO_KEY = "bourselle-demo";
 // Sauvegarde complète dans un fichier (budgets, opérations, abonnements, dettes…, sans les factures)
-function backupDownload() {
+function backupJSON() {
   const m = clone(months);
   for (const d of Object.values(m)) for (const t of Object.values(d.items || {})) delete t.files;
-  saveFile(`bourselle-sauvegarde-${todayISO()}.json`, JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1));
-  try { localStorage.setItem("bourselle-backup-at", String(Date.now())); } catch (e) {}
+  return JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1);
 }
+function backupDownload() {
+  // Android et ordinateur (Chrome, Edge) : on réécrit toujours le même fichier, choisi une seule fois
+  if (bkFsOK()) { bkWriteSame(true).then(ok => { if (!ok) { saveFile(`bourselle-sauvegarde-${todayISO()}.json`, backupJSON()); bkMark(); } }); return; }
+  saveFile(`bourselle-sauvegarde-${todayISO()}.json`, backupJSON()); bkMark();
+}
+function bkMark() { try { localStorage.setItem("bourselle-backup-at", String(Date.now())); } catch (e) {} }
+// --- Sauvegarde dans le même fichier (File System Access) : le « lien » vers le fichier est gardé dans IndexedDB ---
+function bkFsOK() { return "showSaveFilePicker" in window && !navigator.webdriver && window.self === window.top; }
+function bkDB(mode, fn) {
+  return new Promise(res => { try { const r = indexedDB.open("bourselle-bk", 1); r.onupgradeneeded = () => r.result.createObjectStore("h");
+    r.onsuccess = () => { try { const tx = r.result.transaction("h", mode), st = tx.objectStore("h"), q = fn(st); tx.oncomplete = () => res(q && q.result); tx.onerror = () => res(null); } catch (e) { res(null); } };
+    r.onerror = () => res(null); } catch (e) { res(null); } });
+}
+function bkGet() { return bkDB("readonly", st => st.get("file")); }
+function bkSet(h) { return bkDB("readwrite", st => h ? st.put(h, "file") : st.delete("file")); }
+// ask : vient d'un toucher (on peut ouvrir le sélecteur ou demander l'autorisation). Sinon : écriture silencieuse si déjà autorisée.
+async function bkWriteSame(ask, change) {
+  try {
+    let h = change ? null : await bkGet();
+    if (h && (await h.queryPermission({ mode: "readwrite" })) !== "granted") {
+      if (!ask) return false;
+      if ((await h.requestPermission({ mode: "readwrite" })) !== "granted") h = null;
+    }
+    if (!h) {
+      if (!ask) return false;
+      h = await window.showSaveFilePicker({ suggestedName: "bourselle-sauvegarde.json", types: [{ description: "Sauvegarde Bourselle", accept: { "application/json": [".json"] } }] });
+      await bkSet(h);
+    }
+    const w = await h.createWritable(); await w.write(backupJSON()); await w.close();
+    bkMark(); if (ask) toast(`💾 Sauvegardé dans « ${h.name} »`);
+    return true;
+  } catch (e) {
+    if (e && e.name === "AbortError") return true;   // sélecteur fermé : on ne télécharge rien
+    return false;
+  }
+}
+// Mode essai : si le fichier est déjà autorisé, on le met à jour tout seul après les modifications et en quittant l'appli
+let bkT = null;
+function bkAuto() { if (!store || store.id !== "local" || !bkFsOK()) return; clearTimeout(bkT); bkT = setTimeout(() => bkWriteSame(false), 8000); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && store && store.id === "local" && bkFsOK()) bkWriteSame(false); });
 // Mode essai : bouton « Sauvegarder » toujours visible dans le bandeau du haut
 document.addEventListener("click", e => {
   const sv = e.target.closest("[data-trsave]"), ac = e.target.closest("[data-tracc]");
