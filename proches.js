@@ -162,6 +162,7 @@ function favOpen(key) {
   f.querySelector("#favDel").onclick = e => {
     const b = e.currentTarget; if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = `Retirer ${favFirst(p.name)} ? Touche encore pour confirmer`; setTimeout(() => { b.dataset.c = ""; b.textContent = "Retirer de mes proches"; }, 4000); return; }
     if (p.tag) settings.contacts = socContacts().filter(c => c.tag !== p.tag);
+    if (p.tag && typeof frCall === "function" && typeof frIs === "function" && FR.friends.has(p.tag)) frCall("/friends/remove", { tag: p.tag }).catch(() => {});   // plus amis : fin des messages privés
     const pins = favPins(), i = pins.indexOf(p.key); if (i >= 0) pins.splice(i, 1);
     settings.prochesHidden = [...new Set([...(settings.prochesHidden || []), p.key])];
     saveSettings(); closeForm(); render();
