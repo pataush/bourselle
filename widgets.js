@@ -24,6 +24,13 @@ function wgReste() {
   const spent = (settings.cats || []).filter(c => (Number(c.budget) || 0) > 0).reduce((a, c) => a + (t.byCat[c.id] || 0), 0);
   return { budget, left: Math.round((budget - spent) * 100) / 100, days, pct: budget ? Math.min(100, Math.round(spent / budget * 100)) : 0 };
 }
+// « soit X € par jour » : seulement quand ça a du sens — pas pour un nouveau venu (aucune opération avant ce mois-ci),
+// ni dans les derniers jours du mois (« 599 € par jour pendant 3 jours » n'aide personne)
+function perDayOK(days) {
+  if (days < 7) return false;
+  const m0 = todayISO().slice(0, 7);
+  try { return allItems().some(x => x.date && x.date.slice(0, 7) < m0); } catch (e) { return false; }
+}
 function wgDues() {
   const pl = typeof prochesList === "function" ? prochesList() : [];
   const inn = pl.filter(p => p.owe - p.due > 0.004), out = pl.filter(p => p.due - p.owe > 0.004);
@@ -32,7 +39,7 @@ function wgDues() {
 // Le catalogue : tous les services de Bourselle, rangés par rubrique
 const WG = {
   reste: { s: "budget", ic: "wallet", t: "Reste à dépenser", d: "Budget du mois", w: 2, go: () => switchTab("mois"), html: () => { const r = wgReste();
-    return r.budget ? `<div class="wg-hero"><small>Il te reste à dépenser ce mois-ci</small><b class="num">${esc(wgMoney(r.left))}</b><i>${r.left > 0 ? `soit ${esc(wgMoney(r.left / r.days, true))} par jour · ${r.days} jour${r.days > 1 ? "s" : ""} restants` : "Budget du mois dépassé"}</i><div class="wg-bar"><i style="width:${r.pct}%"></i></div></div>`
+    return r.budget ? `<div class="wg-hero"><small>Il te reste à dépenser ce mois-ci</small><b class="num">${esc(wgMoney(r.left))}</b><i>${r.left > 0 ? (perDayOK(r.days) ? `soit ${esc(wgMoney(r.left / r.days, true))} par jour · ${r.days} jour${r.days > 1 ? "s" : ""} restants` : `sur ${esc(wgMoney(r.budget, true))} prévus ce mois-ci`) : "Budget du mois dépassé"}</i><div class="wg-bar"><i style="width:${r.pct}%"></i></div></div>`
       : `<div class="wg-hero"><small>Reste à dépenser</small><b style="font-size:1.1rem">Fixe ton budget du mois</b><i>pour savoir ce qu'il te reste chaque jour ›</i></div>`; } },
   mois: { s: "budget", ic: "chart", t: "Ce mois-ci", d: "Rentrées et dépenses", w: 1, go: () => switchTab("mois"), html: () => { const t = wgMonth(); return `<small>Ce mois-ci</small><b class="num" style="font-size:1.15rem">−${esc(wgMoney(t.depense, true))}</b><i>rentrées +${esc(wgMoney(t.rentree, true))}</i>`; } },
   cats: { s: "budget", ic: "pie", t: "Dépenses par catégorie", d: "Les 3 plus grosses du mois", w: 2, go: () => switchTab("mois"), html: () => { const t = wgMonth(), parts = catParts(t.byCat).slice(0, 3), mx = parts.length ? parts[0].v : 1;

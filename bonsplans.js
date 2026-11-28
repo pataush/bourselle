@@ -345,7 +345,7 @@ function todayHTML(t) {
   const jour = now.toLocaleDateString(window.LANG === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long" });
   const saved = savedTotal();
   return `<div class="card today">
-    ${budget > 0 ? `<button type="button" class="today-left ${left < 0 ? "bad" : ""}" id="tdBud"><small>${left >= 0 ? "Il te reste à dépenser ce mois-ci" : "Budget du mois dépassé de"}</small><b class="num">${esc(eur(Math.abs(left)))}</b>${left > 0 ? `<small>soit <span class="num">${esc(eur(left / daysLeft))}</span> par jour pendant ${daysLeft} jour${daysLeft > 1 ? "s" : ""}</small>` : ""}</button>`
+    ${budget > 0 ? `<button type="button" class="today-left ${left < 0 ? "bad" : ""}" id="tdBud"><small>${left >= 0 ? "Il te reste à dépenser ce mois-ci" : "Budget du mois dépassé de"}</small><b class="num">${esc(eur(Math.abs(left)))}</b>${left > 0 && (typeof perDayOK !== "function" || perDayOK(daysLeft)) ? `<small>soit <span class="num">${esc(eur(left / daysLeft))}</span> par jour pendant ${daysLeft} jour${daysLeft > 1 ? "s" : ""}</small>` : ""}</button>`
       : `<button type="button" class="today-left" id="tdBud"><small>Fixe ton budget du mois pour savoir ce qu'il te reste à dépenser chaque jour ›</small></button>`}
     ${saved > 0 || todo ? `<div class="today-row">
       ${saved > 0 ? `<button type="button" class="today-chip" id="tdSaved">💰 <span><b class="num">${esc(eur(savedTotal()))}</b><small>économisés grâce à Bourselle</small></span></button>` : ""}

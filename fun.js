@@ -76,7 +76,7 @@ Object.assign(WG, {
   meteo: { s: "budget", ic: "sun", t: "Météo du budget", d: "Beau fixe, attention ou dépassé", w: 1, go: () => switchTab("mois"), html: () => { const m = funMeteo();
     return `<small>Météo du budget</small><b style="font-size:1rem;margin-top:4px">${esc(m.t)}</b><i>${esc(m.s)}</i>`; } },
   jour: { s: "budget", ic: "cal", t: "Dépense du jour", d: "Aujourd'hui, en un geste", w: 1, html: () => { const t = funToday(), lim = funVarBudgetDay();
-    return `<small>Aujourd'hui</small><b class="num">${esc(eur(t, true))}</b><i>${lim > 0 ? `sur ${esc(eur(lim, true))} prévus par jour` : "dépensés"}</i><div class="wg-acts"><button type="button" data-wa="tx">＋ Ajouter</button></div>`; } },
+    return `<small>Aujourd'hui</small><b class="num">${esc(eur(t, true))}</b><i>${lim > 0 && (typeof perDayOK !== "function" || perDayOK(31)) ? `sur ${esc(eur(lim, true))} prévus par jour` : "dépensés"}</i><div class="wg-acts"><button type="button" data-wa="tx">＋ Ajouter</button></div>`; } },
   serie: { s: "budget", ic: "flame", t: "Série d'économies", d: "Jours d'affilée sous le budget", w: 1, go: () => switchTab("mois"), html: () => { const n = funStreak();
     return `<small>Série d'économies</small><b class="num">${n ? "🔥 " + n : "0"}</b><i>${n ? `jour${n > 1 ? "s" : ""} sous ton budget` : "commence aujourd'hui !"}${settings.bestStreak > n ? ` · record ${settings.bestStreak}` : ""}</i>`; } },
   anniv: { s: "proches", ic: "cake", t: "Prochain anniversaire", d: "Ne rate plus aucun anniversaire", w: 1, go: () => funBdays(), html: () => { const b = funNextBday();
