@@ -1841,3 +1841,20 @@ nav.tabs button[hidden] { display: none !important; }
 .st-seg { margin: 4px 0 12px; }
 /* Recherche : le champ prend toute la largeur (le texte d'aide n'est plus coupé), micro et « Demander » dessous */
 .sm-askbox { flex-wrap: wrap; } .sm-askbox #qText { flex: 1 1 100%; } .sm-askbox #smGo { flex: 1; }
+
+/* Mode sombre : les couleurs claires des widgets (Menthe, Pêche, Lavande, Ciel, Or) en version foncée teintée */
+:root[data-theme=dark] .wg:not(.rd)[data-c=menthe]{background:linear-gradient(135deg,#1f3d30,#16291f)!important;--wg-ink:#c3ead6!important;--wg-mut:#8fb8a3!important}
+:root[data-theme=dark] .wg:not(.rd)[data-c=peche]{background:linear-gradient(135deg,#46291d,#2f1c14)!important;--wg-ink:#f7cdb8!important;--wg-mut:#c99a85!important}
+:root[data-theme=dark] .wg:not(.rd)[data-c=lavande]{background:linear-gradient(135deg,#302948,#211c35)!important;--wg-ink:#ddd3f7!important;--wg-mut:#a79dc8!important}
+:root[data-theme=dark] .wg:not(.rd)[data-c=ciel]{background:linear-gradient(135deg,#1d2e47,#142033)!important;--wg-ink:#cadff8!important;--wg-mut:#93aacb!important}
+:root[data-theme=dark] .wg:not(.rd)[data-c=or]{background:linear-gradient(135deg,#40341a,#2a2211)!important;--wg-ink:#f3de9f!important;--wg-mut:#c4ad72!important}
+:root[data-theme=dark] .wg.rd[data-c=menthe] .c{background:linear-gradient(135deg,#1f3d30,#16291f)!important}
+:root[data-theme=dark] .wg.rd[data-c=peche] .c{background:linear-gradient(135deg,#46291d,#2f1c14)!important}
+:root[data-theme=dark] .wg.rd[data-c=ciel] .c{background:linear-gradient(135deg,#1d2e47,#142033)!important}
+:root[data-theme=dark] .wg.rd[data-c=or] .c{background:linear-gradient(135deg,#40341a,#2a2211)!important}
+:root[data-theme=dark] .wg.rd[data-c=menthe] .c b{color:#c3ead6!important}:root[data-theme=dark] .wg.rd[data-c=peche] .c b{color:#f7cdb8!important}:root[data-theme=dark] .wg.rd[data-c=ciel] .c b{color:#cadff8!important}:root[data-theme=dark] .wg.rd[data-c=or] .c b{color:#f3de9f!important}
+:root[data-theme=dark] .wg[data-c] .wg-ic .icl, :root[data-theme=dark] .wg.rd[data-c] .c .icl{background:rgba(255,255,255,.08)!important}
+:root[data-theme=dark] .wg[data-c] .wg-acts button, :root[data-theme=dark] .wg[data-c] .wg-cb{background:rgba(255,255,255,.08)!important}
+:root[data-theme=dark] .wg.wg-deal:not([data-c]) { background: linear-gradient(135deg,#40341a,#2a2211); color: #f3de9f; }
+:root[data-theme=dark] .wg.wg-deal:not([data-c]) small, :root[data-theme=dark] .wg.wg-deal:not([data-c]) i { color: #c4ad72 !important; }
+:root[data-theme=dark] .wg.wg-deal:not([data-c]) b { color: #f3de9f !important; }
