@@ -312,12 +312,13 @@ async function chatOpen(ref) {
   const send = async () => {
     const ta = f.querySelector("#dmText"), text = ta.value.trim(); if (!text) return;
     if (ctx.editing) { const mid = ctx.editing; try { await post({ action: "edit", mid, text }); chatEditStop(f, ctx); } catch (e) { toast(e.message); if (e.status === 409) chatEditStop(f, ctx); } return; }
-    ta.value = ""; ta.style.height = "";
-    try { await post({ text }); chatSeenNow(ref); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
+    ta.value = ""; ta.style.height = ""; const replyTo = ctx.replyTo || undefined; chatReplyStop(f, ctx);
+    try { await post({ text, replyTo }); chatSeenNow(ref); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
   };
   f.querySelector("#dmSend").onclick = send;
   if (typeof vnMicInit === "function") vnMicInit(f, post);
   chatHold(f, ctx);
+  if (!group && typeof bdayDance === "function") setTimeout(() => bdayDance(ref.tag, name, f, ctx), 450);
   const ta = f.querySelector("#dmText");
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !/Mobi/.test(navigator.userAgent)) { e.preventDefault(); send(); } });
   ta.addEventListener("input", () => { ta.style.height = ""; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
@@ -392,44 +393,70 @@ function chatAddPeople(f, ctx) {
   };
   setTimeout(() => w.scrollIntoView({ block: "nearest" }), 50);
 }
-// Mes messages : un repère pour l'appui long, et « modifié » sous un message corrigé
+// Chaque message : un repère (appui long, glisser pour répondre), « modifié » sous un message corrigé, et le rappel du message auquel il répond
 function chatMsgHTML(m, ctx) {
   let h = chatMsgHTML0(m, ctx);
-  if (m.mine && !m.del && m.from !== "sys") h = h.replace('<div class="dm-m', `<div data-mid="${esc(m.id)}" class="dm-m`);
+  if (!m.del && m.from !== "sys") h = h.replace('<div class="dm-m', `<div data-id="${esc(m.id)}"${m.mine ? ` data-mid="${esc(m.id)}"` : ""} class="dm-m`);
   if (m.edited && !m.del) h = h.replace(/(<small class="dm-t">[^<]*)(<\/small><\/div>)$/, "$1 · modifié$2");
+  if (m.re && !m.del) h = h.replace('<div class="dm-b">', `<div class="dm-b"><button type="button" class="dm-quote" data-qto="${esc(m.re.id)}"><b>${esc(chatWho(m.re.from, ctx, m.re.name))}</b><span>${m.re.del ? "<i>Message supprimé</i>" : esc(m.re.txt || "")}</span></button>`);
   return h;
 }
-// Appui long sur un de mes messages : modifier (texte) ou supprimer, tant que personne ne l'a lu
+const chatWho = (tg, ctx, nm) => { if (tg === SOC.tag) return "Toi"; if (!ctx.group) return favFirst(ctx.name); const x = (ctx.d.members || []).find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : nm || tg); };
+const chatSnip = m => m.text || (m.kind === "voice" ? "🎤 Note vocale" : m.kind === "poll" ? "📊 " + m.poll.q : m.kind === "place" ? "📍 " + m.place.name : m.kind === "dates" ? "📅 Dates proposées" : m.kind === "gift" ? "🎁 Cadeau" : m.kind === "idea" ? "💡 " + m.idea.title : m.kind === "offer" ? "🎁 Bon plan" : "");
+// Appui long : menu (répondre ; modifier / supprimer ses messages tant que personne ne les a lus).
+// Glisser un message vers la droite : y répondre.
 function chatHold(f, ctx) {
   const box = f.querySelector("#dmBox"); if (!box) return;
-  let tm = null, x0 = 0, y0 = 0;
+  let tm = null, x0 = 0, y0 = 0, el = null, sw = false, dx = 0;
   const stop = () => { clearTimeout(tm); tm = null; };
+  const reset = () => { if (el) { el.style.transition = "transform .18s"; el.style.transform = ""; el.classList.remove("sw-on"); const e2 = el; setTimeout(() => { e2.style.transition = ""; }, 200); } el = null; sw = false; dx = 0; };
   box.addEventListener("pointerdown", e => {
-    const el = e.target.closest(".dm-m[data-mid]"); if (!el || e.target.closest("button, a, input")) return;
-    x0 = e.clientX; y0 = e.clientY; stop(); tm = setTimeout(() => { tm = null; chatMsgMenu(f, ctx, el); }, 480);
+    const m = e.target.closest(".dm-m[data-id]"); if (!m || e.target.closest("button, a, input, textarea")) return;
+    el = m; x0 = e.clientX; y0 = e.clientY; sw = false; dx = 0; stop();
+    tm = setTimeout(() => { tm = null; if (!sw && el) { const t = el; reset(); chatMsgMenu(f, ctx, t); } }, 480);
   });
-  box.addEventListener("pointermove", e => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
-  ["pointerup", "pointercancel", "scroll"].forEach(ev => box.addEventListener(ev, stop, true));
-  box.addEventListener("contextmenu", e => { const el = e.target.closest(".dm-m[data-mid]"); if (!el) return; e.preventDefault(); stop(); chatMsgMenu(f, ctx, el); });
+  box.addEventListener("pointermove", e => {
+    if (!el) return; dx = e.clientX - x0; const dy = e.clientY - y0;
+    if (!sw && Math.hypot(dx, dy) > 10) stop();
+    if (!sw && Math.abs(dy) > 12 && Math.abs(dy) > dx) { el = null; return; }
+    if (!sw && dx > 14 && dx > Math.abs(dy) * 1.5) sw = true;
+    if (sw) { el.style.transform = `translateX(${Math.min(dx, 90)}px)`; el.classList.toggle("sw-on", dx > 60); }
+  });
+  const end = () => { stop(); if (sw && dx > 60 && el) { const id = el.dataset.id; try { navigator.vibrate && navigator.vibrate(10); } catch (e) {} reset(); chatReplyStart(f, ctx, id); return; } reset(); };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  box.addEventListener("scroll", () => { stop(); if (!sw) el = null; }, true);
+  box.addEventListener("contextmenu", e => { const m = e.target.closest(".dm-m[data-id]"); if (!m) return; e.preventDefault(); stop(); reset(); chatMsgMenu(f, ctx, m); });
+  box.addEventListener("click", e => { const q = e.target.closest("[data-qto]"); if (!q) return; const o = box.querySelector(`.dm-m[data-id="${q.dataset.qto}"]`); if (!o) { toast("Message trop ancien ou supprimé"); return; } o.scrollIntoView({ block: "center", behavior: "smooth" }); o.classList.add("flash"); setTimeout(() => o.classList.remove("flash"), 1400); });
 }
 function chatMsgMenu(f, ctx, el) {
-  const m = ctx.d.msgs.find(x => x.id === el.dataset.mid); if (!m || m.del) return;
-  if (m.at <= (ctx.d.readBy || 0)) { toast(ctx.group ? "Déjà lu : tu ne peux plus le modifier ni le supprimer" : `${favFirst(ctx.name)} l'a déjà lu : tu ne peux plus le modifier ni le supprimer`); return; }
+  const m = ctx.d.msgs.find(x => x.id === el.dataset.id); if (!m || m.del) return;
+  const mine = m.mine, fresh = mine && m.at > (ctx.d.readBy || 0);
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
   f.querySelectorAll(".dm-pop").forEach(x => x.remove());
-  const pop = document.createElement("div"); pop.className = "dm-pop";
-  pop.innerHTML = `${!m.kind ? `<button type="button" data-mm="edit">✏️ Modifier</button>` : ""}<button type="button" data-mm="del" class="bad">🗑️ Supprimer</button><small>Possible tant que ${ctx.group ? "personne ne l'a lu" : `${esc(favFirst(ctx.name))} ne l'a pas lu`}</small>`;
+  const pop = document.createElement("div"); pop.className = "dm-pop" + (mine ? "" : " left");
+  pop.innerHTML = `<button type="button" data-mm="re">↩️ Répondre</button>${fresh && !m.kind ? `<button type="button" data-mm="edit">✏️ Modifier</button>` : ""}${fresh ? `<button type="button" data-mm="del" class="bad">🗑️ Supprimer</button>` : ""}${mine ? `<small>${fresh ? `Modifiable tant que ${ctx.group ? "personne ne l'a lu" : `${esc(favFirst(ctx.name))} ne l'a pas lu`}` : "Déjà lu : plus modifiable"}</small>` : ""}`;
   el.classList.add("held"); el.appendChild(pop); setTimeout(() => pop.scrollIntoView({ block: "nearest", behavior: "smooth" }), 20);
   const close = () => { pop.remove(); el.classList.remove("held"); document.removeEventListener("pointerdown", out, true); };
   const out = e => { if (!pop.contains(e.target)) close(); };
   setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
-  pop.querySelector("[data-mm=del]").onclick = async () => { close(); try { await ctx.post({ action: "delete", mid: m.id }); toast("Message supprimé"); } catch (e) { toast(e.message); } };
+  pop.querySelector("[data-mm=re]").onclick = () => { close(); chatReplyStart(f, ctx, m.id); };
+  const dl = pop.querySelector("[data-mm=del]"); if (dl) dl.onclick = async () => { close(); try { await ctx.post({ action: "delete", mid: m.id }); toast("Message supprimé"); } catch (e) { toast(e.message); } };
   const ed = pop.querySelector("[data-mm=edit]"); if (ed) ed.onclick = () => { close(); chatEditStart(f, ctx, m); };
 }
+function chatReplyStart(f, ctx, id) {
+  const m = ctx.d.msgs.find(x => x.id === id), inp = f.querySelector(".dm-in"), ta = f.querySelector("#dmText"); if (!m || m.del || !inp) return;
+  if (ctx.editing) chatEditStop(f, ctx);
+  chatReplyStop(f, ctx); ctx.replyTo = id;
+  const bar = document.createElement("div"); bar.className = "dm-editbar dm-rebar";
+  bar.innerHTML = `<span>↩️ <b>${esc(chatWho(m.from, ctx, m.name))}</b> · ${esc(chatSnip(m).slice(0, 70))}</span><button type="button" class="linkbtn" aria-label="Annuler la réponse">✕</button>`;
+  inp.before(bar); bar.querySelector("button").onclick = () => chatReplyStop(f, ctx);
+  if (ta) ta.focus();
+}
+function chatReplyStop(f, ctx) { ctx.replyTo = null; f.querySelectorAll(".dm-rebar").forEach(x => x.remove()); }
 function chatEditStart(f, ctx, m) {
   const ta = f.querySelector("#dmText"), inp = f.querySelector(".dm-in"); if (!ta || !inp) return;
   chatEditStop(f, ctx);
-  ctx.editing = m.id;
+  chatReplyStop(f, ctx); ctx.editing = m.id;
   const bar = document.createElement("div"); bar.className = "dm-editbar";
   bar.innerHTML = `<span>✏️ Modifier le message</span><button type="button" class="linkbtn" id="dmEdNo">Annuler</button>`;
   inp.before(bar); bar.querySelector("#dmEdNo").onclick = () => chatEditStop(f, ctx);
@@ -439,7 +466,7 @@ function chatEditStart(f, ctx, m) {
 }
 function chatEditStop(f, ctx) {
   if (!ctx.editing) return; ctx.editing = null;
-  f.querySelectorAll(".dm-editbar").forEach(x => x.remove());
+  f.querySelectorAll(".dm-editbar:not(.dm-rebar)").forEach(x => x.remove());
   const ta = f.querySelector("#dmText"); if (ta) { ta.value = ""; ta.style.height = ""; }
   const mic = f.querySelector("#dmMic"); if (mic && typeof vnOK === "function" && vnOK()) mic.hidden = false;
   const s = f.querySelector("#dmSend"); if (s) s.textContent = "➤";

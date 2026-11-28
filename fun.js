@@ -195,6 +195,27 @@ async function bdayGiftPay(g) {
   f.querySelector("button[type=submit]").textContent = "C'est envoyé, le prévenir";
 }
 
+// Le jour de son anniversaire : en ouvrant la discussion, son avatar danse sous les confettis (une fois par jour)
+function bdayDance(tag, name, f, ctx) {
+  const t = todayISO(), md = t.slice(5), first = favFirst(name || tag);
+  const b = (settings.bdays || []).find(x => x.d === md && (x.tag === tag || bdayTagOf(x) === tag)); if (!b) return;
+  const k = "bourselle-bddance-" + tag; try { if (localStorage.getItem(k) === t) return; localStorage.setItem(k, t); } catch (e) {}
+  if (!document.querySelector(`.dm-sheet[data-chat="${tag}"]`)) return;
+  const ov = document.createElement("div"); ov.className = "bd-dance";
+  ov.innerHTML = `<div class="bd-dbox"><div class="bd-stage"><span class="bd-hat">🥳</span><span class="fav-av bd-dav" data-avtag="${esc(tag)}" style="background:${favColor("@" + tag)}">${esc(first.charAt(0))}</span><span class="bd-n bd-n1">🎈</span><span class="bd-n bd-n2">🎉</span><span class="bd-n bd-n3">🎂</span></div>
+    <h3>Joyeux anniversaire ${esc(first)} !</h3><p class="hint">C'est son jour aujourd'hui 🎂 Fais-lui plaisir.</p>
+    <div class="bd-dacts"><button type="button" class="btn primary" data-bdd="wish">🎉 Lui souhaiter</button>${typeof socOn === "function" && socOn() ? `<button type="button" class="btn" data-bdd="gift">💸 Lui offrir de l'argent</button>` : ""}<button type="button" class="linkbtn" data-bdd="x">Fermer</button></div></div>`;
+  document.body.appendChild(ov);
+  if (typeof avHydrate === "function") avHydrate(true);
+  setTimeout(() => ov.classList.add("on"), 20);
+  funConfetti(); setTimeout(funConfetti, 1300); try { navigator.vibrate && navigator.vibrate([30, 60, 30, 60, 30]); } catch (e) {}
+  const close = () => { ov.classList.remove("on"); setTimeout(() => ov.remove(), 300); };
+  ov.onclick = e => { if (e.target === ov) close(); };
+  ov.querySelector("[data-bdd=x]").onclick = close;
+  ov.querySelector("[data-bdd=wish]").onclick = () => { close(); const ta = f.querySelector("#dmText"); if (ta) { ta.value = `Joyeux anniversaire ${first} ! 🎂🎉`; ta.dispatchEvent(new Event("input")); ta.focus(); } };
+  const g = ov.querySelector("[data-bdd=gift]"); if (g) g.onclick = () => { close(); closeForm(); setTimeout(() => bdayGift({ ...b, tag, in: 0 }), 250); };
+}
+
 // ---------- Célébrations ----------
 function funConfetti() {
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;

@@ -454,16 +454,21 @@ function chatSpecial(b, from, name) {
 }
 const giftAmt = g => g.cur === "EUR" ? `${String(g.amount).replace(".", ",")} €` : `${g.amount} ${g.cur}`;
 const giftPing = g => [g.bday ? `🎁 Cadeau d'anniversaire : ${giftAmt(g)} envoyés sur ton compte !` : `🎁 ${giftAmt(g)} envoyés sur ton compte !`, g.bday ? `🎁 Birthday gift: ${giftAmt(g)} sent to your account!` : `🎁 ${giftAmt(g)} sent to your account!`];
+// Réponse à un message précis : on garde un court rappel du message d'origine
+const reOf = (msgs, mid) => { const o = /^[a-z0-9]{10}$/.test(mid || "") && msgs.find(x => x.id === mid && !x.del && x.from !== "sys"); if (!o) return null;
+  return { id: o.id, from: o.from, name: o.name || "", txt: String(o.text || (o.kind === "voice" ? "🎤 Note vocale" : o.kind === "poll" ? "📊 " + o.poll.q : o.kind === "place" ? "📍 " + o.place.name : o.kind === "dates" ? "📅 Dates proposées" : o.kind === "gift" ? "🎁 Cadeau" : o.kind === "idea" ? "💡 " + o.idea.title : o.kind === "offer" ? "🎁 Bon plan" : "")).slice(0, 90) }; };
 async function msgFix(env, msgs, b, tag, readAt) {
   const m = msgs.find(x => x.id === b.mid && x.from === tag && !x.del); if (!m) throw new HttpErr(404, "message introuvable");
   if (m.at <= readAt) throw new HttpErr(409, "Déjà lu : tu ne peux plus le modifier ni le supprimer");
   if (b.action === "edit") {
     if (m.kind) throw new HttpErr(400, "seul un message écrit peut être modifié");
-    const tx = dmTxt(b.text); if (!tx) throw new HttpErr(400, "message vide"); m.text = tx; m.edited = Date.now(); return;
+    const tx = dmTxt(b.text); if (!tx) throw new HttpErr(400, "message vide"); m.text = tx; m.edited = Date.now();
+    msgs.forEach(x => { if (x.re && x.re.id === m.id) x.re.txt = tx.slice(0, 90); }); return;
   }
   if (m.voice && m.voice.id) await env.CODES.delete("vn:" + m.voice.id);
   for (const f of ["idea", "voice", "gift", "place", "dates", "poll", "offer", "act", "kind", "edited"]) delete m[f];
   m.text = ""; m.del = true;
+  msgs.forEach(x => { if (x.re && x.re.id === m.id) { x.re.txt = ""; x.re.del = true; } });
 }
 const gcReadOthers = (g, email) => Math.max(0, ...Object.entries(g.read || {}).filter(([e]) => e !== email && g.members[e]).map(([, v]) => Number(v) || 0));
 const VN_SEC = 120, VN_TTL = 86400, VN_MAX = 3500000;   // 2 min, 24 h, ~2,6 Mo de son
@@ -658,7 +663,7 @@ async function dmApi(req, env, me, path, b, cors) {
     const title = dmTxt(b.idea.title).slice(0, 80); if (!title) throw new HttpErr(400, "dis ce que vous voulez financer");
     m.kind = "idea"; m.idea = { title, budget: Math.max(0, num(b.idea.budget) || 0), cur: /^[A-Z]{3}$/.test(b.idea.cur || "") ? b.idea.cur : "EUR", when: isoOk(b.idea.when) ? b.idea.when : "", note: dmTxt(b.idea.note).slice(0, 300) }; m.votes = { [tag]: "yes" };
   } else if (b.act) { if (!/^[a-z0-9]{12}$/.test(b.act)) throw new HttpErr(400, "activité inconnue"); m.kind = "act"; m.act = b.act; m.text = dmTxt(b.text).slice(0, 120); }
-  else { m.text = dmTxt(b.text); if (!m.text) throw new HttpErr(400, "message vide"); }
+  else { m.text = dmTxt(b.text); if (!m.text) throw new HttpErr(400, "message vide"); const re = reOf(t.msgs, b.replyTo); if (re) m.re = re; }
   await vnStore(env, sp, k);
   t.msgs.push(m); if (t.msgs.length > 400) t.msgs = t.msgs.slice(-400);
   t.read = t.read || {}; t.read[me.email] = Date.now();
@@ -736,7 +741,7 @@ async function gcApi(req, env, me, path, b, cors) {
   if (sp) { g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, sp.kind === "place" ? `${mn} propose 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn} : 📅 quelles dates vous arrangent ?` : sp.kind === "poll" ? `${mn} : 📊 ${sp.poll.q}` : `${mn} partage un bon plan`, sp.kind === "place" ? `${mn} suggests 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn}: 📅 which dates suit you?` : sp.kind === "poll" ? `${mn}: 📊 ${sp.poll.q}` : `${mn} shared a deal`); return out(); }
   const m = { id: rid(10), from: tag, name: mn, at: Date.now() };
   if (b.idea) { const title = dmTxt(b.idea.title).slice(0, 80); if (!title) throw new HttpErr(400, "dis ce que vous voulez financer"); m.kind = "idea"; m.idea = { title, budget: Math.max(0, num(b.idea.budget) || 0), cur: /^[A-Z]{3}$/.test(b.idea.cur || "") ? b.idea.cur : "EUR", when: isoOk(b.idea.when) ? b.idea.when : "", note: dmTxt(b.idea.note).slice(0, 300) }; m.votes = { [tag]: "yes" }; }
-  else { m.text = dmTxt(b.text); if (!m.text) throw new HttpErr(400, "message vide"); }
+  else { m.text = dmTxt(b.text); if (!m.text) throw new HttpErr(400, "message vide"); const re = reOf(g.msgs, b.replyTo); if (re) m.re = re; }
   g.msgs.push(m); if (g.msgs.length > 500) g.msgs = g.msgs.slice(-500); g.read = g.read || {}; g.read[me.email] = Date.now();
   await save(); await touchAll(g);
   notifyAll(g, m.kind === "idea" ? `💡 ${mn} : on finance ensemble « ${m.idea.title} » ?` : `${mn} : ${m.text.slice(0, 120)}`, m.kind === "idea" ? `💡 ${mn}: shall we fund “${m.idea.title}” together?` : `${mn}: ${m.text.slice(0, 120)}`);
