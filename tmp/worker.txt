@@ -499,6 +499,71 @@ async function evremRun(env) {
 }
 // ---------- Messagerie entre proches ----------
 // Une conversation par paire de comptes. Messages : texte, idée à financer ensemble (avec votes), lien vers une activité.
+// ---------- Amis ----------
+// Discussions privées et anniversaires : seulement entre amis (demande acceptée). Paiements et groupes : ouverts.
+// fr:<email> = { f: {email: date}, i: {email: {at, note}} (demandes reçues), o: {email: date} (demandes envoyées), seeded }
+async function frGet(env, em) { const F = await kvJ(env, "fr:" + em) || {}; return { f: F.f || {}, i: F.i || {}, o: F.o || {}, seeded: !!F.seeded }; }
+const frPut = (env, em, F) => kvP(env, "fr:" + em, F);
+async function frAre(env, a, b) { return !!(await frGet(env, a)).f[b]; }
+async function frLink(env, a, b) {
+  const A = await frGet(env, a), B = await frGet(env, b), now = Date.now();
+  A.f[b] = A.f[b] || now; B.f[a] = B.f[a] || now; delete A.i[b]; delete A.o[b]; delete B.i[a]; delete B.o[a];
+  await frPut(env, a, A); await frPut(env, b, B);
+}
+async function frTagOf(env, em) { const t = await env.CODES.get("owner:" + em); if (!t) return null; const r = await env.CODES.getWithMetadata("tag:" + t); return { tag: t, name: (r && r.metadata && r.metadata.n) || "" }; }
+async function frApi(req, env, me, path, b, cors) {
+  const tag = await myTag(env, me); if (!tag) throw new HttpErr(400, "choisis d'abord ton @tag");
+  const F = await frGet(env, me.email);
+  // Passage aux demandes d'amis : ceux avec qui j'ai déjà une discussion privée sont mes amis
+  if (!F.seeded) {
+    F.seeded = true;
+    for (const em of await listOf(env, "dms:" + me.email)) { if (em.startsWith("g:") || F.f[em]) continue; const t = await kvJ(env, dmKey(me.email, em)); if (t && t.msgs && t.msgs.length) { F.f[em] = Date.now(); const P = await frGet(env, em); P.f[me.email] = P.f[me.email] || Date.now(); delete P.i[me.email]; delete P.o[me.email]; await frPut(env, em, P); } }
+    await frPut(env, me.email, F);
+  }
+  const peerOf = async () => { const t = String(b.tag || "").toLowerCase(); if (!TAG_RE.test(t)) throw new HttpErr(400, "tag invalide"); const em = await env.CODES.get("tag:" + t); if (!em) throw new HttpErr(404, "@" + t + " introuvable"); if (em === me.email) throw new HttpErr(400, "c'est ton propre tag"); return em; };
+  const view = async () => {
+    const list = async (o, extra) => (await Promise.all(Object.keys(o).slice(0, 300).map(async em => { const x = await frTagOf(env, em); return x ? { ...x, ...(extra ? extra(o[em]) : {}) } : null; }))).filter(Boolean);
+    const G = await frGet(env, me.email);
+    return json({ friends: (await list(G.f)).map(x => x.tag), in: await list(G.i, v => ({ note: v.note || "", at: v.at || 0 })), out: (await list(G.o)).map(x => x.tag) }, 200, cors);
+  };
+  if (req.method === "GET") return view();
+  // Mes contacts actuels : on les reprend une fois (deux contacts l'un de l'autre deviennent amis, sinon c'est une demande, sans notification)
+  if (path === "/friends/seed") {
+    const tags = [...new Set((Array.isArray(b.tags) ? b.tags : []).map(t => String(t || "").toLowerCase()).filter(t => TAG_RE.test(t)))].slice(0, 200);
+    const mine = new Set(); for (const t of tags) { const em = await env.CODES.get("tag:" + t); if (em && em !== me.email) mine.add(em); }
+    await kvP(env, "frseed:" + me.email, [...mine]);
+    for (const em of mine) {
+      const G = await frGet(env, me.email); if (G.f[em]) continue;
+      const theirs = await listOf(env, "frseed:" + em);
+      if (theirs.includes(me.email) || (await frGet(env, em)).o[me.email]) await frLink(env, me.email, em);
+      else { const P = await frGet(env, em); if (!P.f[me.email] && !P.i[me.email]) { P.i[me.email] = { at: Date.now(), note: "" }; await frPut(env, em, P); } G.o[em] = G.o[em] || Date.now(); await frPut(env, me.email, G); }
+    }
+    return view();
+  }
+  const em = await peerOf();
+  if (path === "/friends") {   // demander (avec un petit mot pour se présenter)
+    const note = dmTxt(b.note).slice(0, 200), P = await frGet(env, em), G = await frGet(env, me.email);
+    if (G.f[em]) return view();
+    if (G.i[em] || P.o[me.email]) { await frLink(env, me.email, em); notify(env, [em], lang => ({ title: "@" + tag, body: lang === "en" ? "accepted your friend request 🎉" : "a accepté ta demande d'ami 🎉", url: "./?amis=1", tag: "fr-" + tag })); return view(); }
+    const again = !!P.i[me.email]; P.i[me.email] = { at: Date.now(), note }; G.o[em] = Date.now();
+    await frPut(env, em, P); await frPut(env, me.email, G);
+    if (!again) { const nm = String(b.name || me.name || "").slice(0, 40); notify(env, [em], lang => ({ title: lang === "en" ? "👋 Friend request" : "👋 Demande d'ami", body: `${nm ? nm + " (@" + tag + ")" : "@" + tag}${note ? " : " + note : lang === "en" ? " wants to add you" : " veut t'ajouter"}`, url: "./?amis=1", tag: "fr-" + tag })); }
+    return view();
+  }
+  if (path === "/friends/accept") {
+    const G = await frGet(env, me.email); if (!G.i[em]) throw new HttpErr(404, "demande introuvable");
+    await frLink(env, me.email, em);
+    notify(env, [em], lang => ({ title: "@" + tag, body: lang === "en" ? "accepted your friend request 🎉 You can now chat privately." : "a accepté ta demande d'ami 🎉 Vous pouvez discuter en privé.", url: "./?dm=" + tag, tag: "fr-" + tag }));
+    return view();
+  }
+  if (path === "/friends/decline") { const G = await frGet(env, me.email); delete G.i[em]; await frPut(env, me.email, G); return view(); }   // l'autre n'est pas prévenu
+  if (path === "/friends/remove") {
+    const G = await frGet(env, me.email), P = await frGet(env, em);
+    delete G.f[em]; delete G.o[em]; delete G.i[em]; delete P.f[me.email]; delete P.i[me.email]; delete P.o[me.email];
+    await frPut(env, me.email, G); await frPut(env, em, P); return view();
+  }
+  throw new HttpErr(404, "introuvable");
+}
 const dmKey = (a, b) => "dm:" + [a, b].sort().join("|");
 const dmTxt = v => String(v || "").replace(/[<>]/g, "").replace(/[ \t]+/g, " ").trim().slice(0, 1000);
 async function dmPeer(env, tag) { const em = await env.CODES.get("tag:" + tag); if (!em) throw new HttpErr(404, "@" + tag + " introuvable"); const meta = ((await env.CODES.list({ prefix: "tag:" + tag, limit: 1 })).keys || [])[0]; return { email: em, tag, name: (meta && meta.metadata && meta.metadata.n) || "" }; }
@@ -527,6 +592,7 @@ async function dmApi(req, env, me, path, b, cors) {
   const out = () => json({ msgs: t.msgs.slice(-150).map(m => dmView(m, tag)), peer: { tag: peer.tag, name: t.who[peer.email].name }, readByPeer: Number((t.read || {})[peer.email]) || 0 }, 200, cors);
   if (req.method === "GET") { t.read = t.read || {}; const last = t.msgs.length ? t.msgs[t.msgs.length - 1].at : 0; if (last > (t.read[me.email] || 0)) { t.read[me.email] = Date.now(); if (t.msgs.length) await kvP(env, k, t); } return out(); }
   const myName = t.who[me.email].name || "@" + tag, a = String(b.action || "");
+  if (a !== "delete" && !(await frAre(env, me.email, peer.email))) throw new HttpErr(403, "Vous n'êtes pas encore amis : envoie une demande d'ami pour discuter en privé");
   const ping = (fr, en) => notify(env, [peer.email], lang => ({ title: myName, body: lang === "en" ? en : fr, url: "./?dm=" + tag, tag: "dm-" + tag }));
   if (["vote", "pick", "choose", "answer", "close"].includes(a) && t.msgs.some(x => x.id === b.mid && ["place", "dates", "poll"].includes(x.kind))) {
     const txt = await chatSpecialAct(env, t.msgs, b, tag, myName, [me.email, peer.email]); await kvP(env, k, t); if (txt) ping(txt, txt); return out();
@@ -1616,7 +1682,8 @@ async function social(req, env, url, cors) {
   // Les anniversaires visibles de mes proches, à partir de leurs @tags
   if (path === "/bdays" && req.method === "POST") {
     const tags = [...new Set((Array.isArray(body.tags) ? body.tags : []).map(t => String(t || "").toLowerCase()).filter(t => TAG_RE.test(t)))].slice(0, 100), out = {};
-    for (const t of tags) { const r = await env.CODES.getWithMetadata("tag:" + t); const b = r && r.value && r.metadata && r.metadata.b; if (b && BDAY_RE.test(b)) out[t] = b; }
+    const F = await frGet(env, me.email);
+    for (const t of tags) { const r = await env.CODES.getWithMetadata("tag:" + t); const b = r && r.value && r.metadata && r.metadata.b; if (b && BDAY_RE.test(b) && F.f[r.value]) out[t] = b; }   // seulement mes amis
     return json({ bdays: out }, 200, cors);
   }
   if (path === "/me/push" && req.method === "POST") {
@@ -1632,6 +1699,7 @@ async function social(req, env, url, cors) {
     return json({ ok: true, n: list.length }, 200, cors);
   }
   // Messagerie entre proches, et activités qu'on finance ensemble
+  if (path === "/friends" || /^\/friends\/(accept|decline|remove|seed)$/.test(path)) return frApi(req, env, me, path, body, cors);
   if (path === "/dm" || /^\/dm\/[a-z0-9][a-z0-9_-]{2,23}$/.test(path)) return dmApi(req, env, me, path, body, cors);
   if (path === "/gc" || /^\/gc\/[a-z0-9]{12}$/.test(path)) return gcApi(req, env, me, path, body, cors);
   if (path === "/acts" || /^\/acts\/[a-z0-9]{12}$/.test(path)) return actApi(req, env, me, path, body, cors);
@@ -1659,7 +1727,7 @@ async function social(req, env, url, cors) {
     if (tag && await env.CODES.get("tag:" + tag) === em) await del("tag:" + tag);
     const pay = await kvJ(env, "pay:" + em);
     if (pay) { if (pay.token) await del("ptk:" + pay.token); if (pay.weroQr) await del("pqr:" + pay.weroQr); if (pay.ppQr) await del("pqr:" + pay.ppQr); if (pay.momo && pay.momo.qr) await del("pqr:" + pay.momo.qr); }
-    for (const k of ["owner", "pay", "av", "push", "rem", "sess", "oal", "dms", "di", "gi", "pi", "in", "out", "acts", "chals", "invj", "code", "rl", "rlc", "rldc", "rlp"]) await del(k + ":" + em);
+    for (const k of ["owner", "pay", "av", "push", "rem", "sess", "oal", "dms", "di", "gi", "pi", "in", "out", "acts", "chals", "invj", "code", "rl", "rlc", "rldc", "rlp", "fr", "frseed", "bday", "bdrem"]) await del(k + ":" + em);
     const fb = (await kvJ(env, "feedbacks", [])) || []; if (fb.some(x => x.email === em)) await kvP(env, "feedbacks", fb.filter(x => x.email !== em));
     return json({ ok: true, tag: tag || "" }, 200, cors);
   }
@@ -2141,7 +2209,7 @@ const WORKER = {
         try { return await offersApi(req, env, url, cors); }
         catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
       }
-      if (/^\/(me|tag|claims|search|groups|deals|projects|challenges|dm|gc|acts|avatars|bdays)(\/|$)/.test(url.pathname)) {
+      if (/^\/(me|tag|claims|search|groups|deals|projects|challenges|dm|gc|acts|avatars|bdays|friends)(\/|$)/.test(url.pathname)) {
         try { return await social(req, env, url, cors); }
         catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
       }

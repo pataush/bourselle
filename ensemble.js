@@ -701,7 +701,7 @@ function goTogether(o) {
     <input class="field" id="gtFind" placeholder="Chercher un @tag…" autocapitalize="off" spellcheck="false" autocomplete="off" style="margin-top:8px"><div id="gtRes"></div>
     <p class="hint" style="margin:8px 0 0">Ensuite, tu pourras inviter les autres par WhatsApp ou SMS : ils répondent « J'y vais » d'un toucher.</p></div>`, () => {
     (async () => {
-      try { const r = await socApi("/gc", { method: "POST", body: JSON.stringify({ name: ensName(), tags: [...pick], offer: o.id, solo: true, title: `${o.emoji} ${o.partner}`.slice(0, 60) }) }); ensRefresh(); setTimeout(() => { gcOpen(r.gc.id); setTimeout(() => chatInvite({ ref: { gid: r.gc.id }, d: { msgs: [] }, name: o.partner }), 900); }, 250); }
+      try { const r = await socApi("/gc", { method: "POST", body: JSON.stringify({ name: ensName(), tags: [...pick], offer: o.id, solo: true, title: `${o.emoji} ${o.partner}`.slice(0, 60) }) }); ensRefresh(); setTimeout(() => { gcOpen(r.gc.id); if (!pick.size) setTimeout(() => chatInvite({ ref: { gid: r.gc.id }, d: { msgs: [] }, name: o.partner }), 900); }, 250); }   // l'invitation WhatsApp/SMS seulement si personne n'a été choisi
       catch (e) { toast(e.message); }
     })();
   });
