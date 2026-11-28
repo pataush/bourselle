@@ -89,6 +89,15 @@ function socTagInlineHTML() {
     ${SOC.tag ? `<span class="soc-tag-btns"><button class="linkbtn" id="socCopy">Copier</button>${navigator.share ? `<button class="linkbtn" id="socShare">Partager</button>` : ""}<button class="linkbtn" id="socEdit">Modifier</button><button class="linkbtn" id="socQr">QR code</button></span>` : ""}</div>${typeof bdMineRowHTML === "function" ? bdMineRowHTML() : ""}`;
 }
 // QR code personnel : le scanner avec l'appareil photo ouvre Bourselle et propose d'ajouter ce tag aux contacts.
+// Message d'invitation à rejoindre Bourselle (texte de pub « version moyenne », côté communauté)
+function inviteMsg(withUrl = true) {
+  const tag = (typeof SOC !== "undefined" && SOC.tag) || "", url = tag ? socAddUrl(tag) : (typeof appBase === "function" ? appBase() : location.href);
+  const en = window.LANG === "en";
+  const t = en
+    ? `Join me on Bourselle! 👋\nLog your spending and keep your budget in hand. Share costs with your friends, family and community, hassle-free. Organise your money pots and tontines, and enjoy the deals near you together.\nBourselle: spend better, share more simply.${tag ? `\nMy tag: @${tag}` : ""}`
+    : `Rejoins-moi sur Bourselle ! 👋\nNote tes dépenses et garde ton budget en main. Partage les frais avec tes amis, ta famille et ta communauté, sans prise de tête. Organise vos cagnottes et vos tontines, et profitez ensemble des bons plans près de chez vous.\nBourselle : dépenser mieux, partager plus simplement.${tag ? `\nMon tag : @${tag}` : ""}`;
+  return withUrl ? `${t}\n👉 ${url}` : t;
+}
 const socAddUrl = tag => location.origin + location.pathname.replace(/[^/]*$/, "") + "?add=" + encodeURIComponent(tag);
 // Mon QR code de profil : on le scanne avec l'appareil photo → on m'ajoute à ses proches, ou on me paie (même sans l'appli)
 const socProfileUrl = () => appBase() + "g.html#u=" + encodeURIComponent(SOC.tag) + (SOC.payToken && SOC.pay && Object.keys(SOC.pay).length ? "&p=" + SOC.payToken : "");
@@ -103,7 +112,7 @@ async function socShowQr() {
     ${canPay ? "" : `<button type="button" class="linkbtn" id="socQrPay" style="align-self:center">Ajouter un moyen de paiement pour qu'on puisse aussi te payer ›</button>`}
     <div class="fav-btns">${navigator.share ? `<button type="button" class="btn" id="socQrShare">Partager</button>` : ""}${"BarcodeDetector" in window ? `<button type="button" class="btn" id="socQrScan">📷 Scanner un QR</button>` : ""}</div></div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
-  const sh = f.querySelector("#socQrShare"); if (sh) sh.onclick = () => navigator.share({ title: "Bourselle", text: `Ajoute-moi sur Bourselle : @${SOC.tag}`, url }).catch(() => {});
+  const sh = f.querySelector("#socQrShare"); if (sh) sh.onclick = () => navigator.share({ title: "Bourselle", text: inviteMsg(false), url }).catch(() => {});
   const sc = f.querySelector("#socQrScan"); if (sc) sc.onclick = () => { closeForm(); setTimeout(socScanQr, 220); };
   const pp = f.querySelector("#socQrPay"); if (pp) pp.onclick = () => { closeForm(); setTimeout(() => editPay(), 220); };
 }
@@ -182,7 +191,7 @@ function socContactsCardHTML() {
       : `<p class="hint" style="margin:8px 0 0">Ajoute tes proches pour leur réclamer une dette en deux clics.</p>`}</div>`;
 }
 function socBindTagCard() {
-  const msg = () => `Mon tag Bourselle : @${SOC.tag}\n${appBase()}`;
+  const msg = () => inviteMsg();
   const cp = document.getElementById("socCopy"); if (cp) cp.onclick = () => { navigator.clipboard?.writeText("@" + SOC.tag).then(() => toast("Tag copié")).catch(() => toast("@" + SOC.tag)); };
   const sh = document.getElementById("socShare"); if (sh) sh.onclick = () => navigator.share({ text: msg() }).catch(() => {});
   const qb = document.getElementById("socQr"); if (qb) qb.onclick = socShowQr; if (typeof bdMineRowBind === "function") bdMineRowBind();

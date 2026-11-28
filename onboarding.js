@@ -87,7 +87,7 @@ function obDraw() {
   if (k === "me") q("#obCur").onchange = () => { OB.cur = q("#obCur").value; };
   el.querySelectorAll("[data-obpm]").forEach(b => b.onclick = () => payMethodEdit(b.dataset.obpm, () => obDraw()));
   if (q("#obShare")) q("#obShare").onclick = () => {
-    const tag = (typeof SOC !== "undefined" && SOC.tag) || "", msg = `Rejoins-moi sur Bourselle pour partager nos dépenses simplement${tag ? ` : mon tag est @${tag}` : ""}.\n${appBase()}`;
+    const tag = (typeof SOC !== "undefined" && SOC.tag) || "", msg = typeof inviteMsg === "function" ? inviteMsg() : `Rejoins-moi sur Bourselle${tag ? ` : @${tag}` : ""}\n${appBase()}`;
     if (navigator.share) navigator.share({ text: msg }).catch(() => {}); else navigator.clipboard?.writeText(msg).then(() => toast("Invitation copiée")).catch(() => toast(msg));
   };
   if (k === "me" && typeof bdObBind === "function") bdObBind(el);
