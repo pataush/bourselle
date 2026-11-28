@@ -27,7 +27,7 @@ function funStreak() {
 // Météo du budget : ce qui est dépensé comparé à la part du mois écoulée
 function funMeteo() {
   const r = wgReste(), n = new Date(), D = funDays(n.getFullYear(), n.getMonth() + 1);
-  if (!r.budget) return { ic: "🌤️", k: "cloud", t: "Fixe ton budget", s: "pour avoir ta météo" };
+  if (!r.budget) return { ic: "🌤️", k: "cloud", t: "À régler", s: "fixe ton budget pour avoir ta météo" };
   const spentPct = (r.budget - r.left) / r.budget, timePct = n.getDate() / D, k = timePct ? spentPct / timePct : 0;
   if (r.left < 0) return { ic: "🌧️", k: "rain", t: "Budget dépassé", s: `de ${eur(-r.left, true)}`, lvl: 2 };
   if (k > 1.15) return { ic: "⛅", k: "cloud", t: "Attention", s: "tu dépenses un peu vite", lvl: 1 };

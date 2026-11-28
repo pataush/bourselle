@@ -1839,3 +1839,5 @@ nav.tabs button[hidden] { display: none !important; }
 .wg-first button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; }
 .wg-first button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .st-seg { margin: 4px 0 12px; }
+/* Recherche : le champ prend toute la largeur (le texte d'aide n'est plus coupé), micro et « Demander » dessous */
+.sm-askbox { flex-wrap: wrap; } .sm-askbox #qText { flex: 1 1 100%; } .sm-askbox #smGo { flex: 1; }

@@ -38,6 +38,7 @@ function bdObHTML() {
 }
 function bdObBind(el) {
   const w = el.querySelector(".ob-bd"); if (!w) return;
+  settings.bdAskOff = 1;   // déjà proposé à l'accueil : pas de seconde carte « Et toi, c'est quand ? » dans Entre proches
   if (!BD.loaded) bdLoadMine().then(() => { if (BD.d && document.contains(w)) w.outerHTML = bdObHTML(), bdObBind(el); });
   const save = () => { const v = bdPickVal(w, "obBd"); if (v.bad || (!v.d && !v.empty)) return; bdSaveMine(v.d, v.vis).catch(e => toast(e.message)); };
   w.querySelectorAll("select,input").forEach(i => i.onchange = save);

@@ -32,6 +32,8 @@ function fbOpen(kind) {
 let FB_ITEMS = [];
 async function fbAdminLoad() {
   const box = document.getElementById("fbAdmin"); if (!box || FB_OWNER === false || !(typeof socOn === "function" && socOn())) return;
+  // Seul le propriétaire lit les messages : on ne demande rien au serveur pour les autres (pas d'erreur 403 inutile)
+  if (FB_OWNER == null && typeof isOwner === "function") { try { if (!await isOwner()) { FB_OWNER = false; return; } } catch (e) {} }
   try { FB_ITEMS = (await socApi("/me/feedback")).items || []; FB_OWNER = true; } catch (e) { FB_OWNER = false; return; }
   const kl = k => (FB_KINDS.find(x => x[0] === k) || FB_KINDS[2])[1];
   box.innerHTML = `<span class="lbl" style="margin-top:14px;display:block">Messages reçus (${FB_ITEMS.length})</span>` + (FB_ITEMS.length ? FB_ITEMS.map(x => `<div class="fb-it"><div class="fb-h"><b>${esc(kl(x.kind))}</b><small>${esc(x.from || "")}${x.tag ? " · @" + esc(x.tag) : ""} · ${esc(new Date(x.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small></div>

@@ -272,7 +272,7 @@ if (typeof renderRecherche === "function") {
   renderRecherche = function () {
     _rr.apply(this, arguments);
     const t = document.getElementById("qText"); if (!t) return;
-    t.placeholder = "Pose ta question ou cherche (Carrefour, 42,50…)";
+    t.placeholder = "Pose ta question ou cherche…";
     // Une vraie case de question : le champ, le micro (si le téléphone sait écouter) et « Demander »
     const box = document.createElement("div"); box.className = "sm-askbox"; t.parentNode.insertBefore(box, t); box.appendChild(t);
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -286,7 +286,7 @@ if (typeof renderRecherche === "function") {
       mic.classList.add("on"); t.placeholder = "Je t'écoute…";
       rec.onresult = e => { const txt = [...e.results].map(r => r[0].transcript).join(" "); t.value = txt; if (e.results[e.results.length - 1].isFinal) { Q.text = txt; drawResults(); } };
       rec.onerror = e => { if (e.error === "not-allowed") toast("Autorise le micro pour Bourselle dans les réglages du téléphone"); };
-      rec.onend = () => { smRecognizer = null; mic.classList.remove("on"); t.placeholder = "Pose ta question ou cherche (Carrefour, 42,50…)"; if (t.value.trim()) go(); };
+      rec.onend = () => { smRecognizer = null; mic.classList.remove("on"); t.placeholder = "Pose ta question ou cherche…"; if (t.value.trim()) go(); };
       try { rec.start(); } catch (e) { smRecognizer = null; mic.classList.remove("on"); }
     };
     // Ouvert depuis la loupe : le clavier s'ouvre tout de suite, prêt pour une question
