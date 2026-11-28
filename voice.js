@@ -51,12 +51,12 @@ function vnBind(box) {
   vnPaint();
 }
 // ---------- Enregistrer ----------
-function vnMicInit(f, post) {
+function vnMicInit(f, post, ctx) {
   const mic = f.querySelector("#dmMic"); if (!mic) return;
   if (!vnOK()) { mic.hidden = true; return; }
-  mic.onclick = () => vnRecord(f, post);
+  mic.onclick = () => vnRecord(f, post, ctx);
 }
-async function vnRecord(f, post) {
+async function vnRecord(f, post, ctx) {
   const sheet = f.querySelector(".dm-sheet"), inp = sheet && sheet.querySelector(".dm-in"); if (!inp || sheet.querySelector(".vn-rec")) return;
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
@@ -78,7 +78,8 @@ async function vnRecord(f, post) {
     bar.querySelector(".vn-c").textContent = "Envoi…"; bar.querySelectorAll("button").forEach(b => b.disabled = true);
     try {
       const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
-      await post({ voice: { data, mime: blob.type, dur } }); close(); const b = f.querySelector("#dmBox"); if (b) b.scrollTop = b.scrollHeight;
+      const replyTo = ctx && ctx.replyTo || undefined;   // réponse à un message : le rappel suit aussi la note vocale
+      await post({ voice: { data, mime: blob.type, dur }, replyTo }); if (ctx && typeof chatReplyStop === "function") chatReplyStop(f, ctx); close(); const b = f.querySelector("#dmBox"); if (b) b.scrollTop = b.scrollHeight;
     } catch (e) { toast(e.message || "Envoi impossible"); close(); }
   };
   bar.querySelector(".vn-x").onclick = () => { sendIt = false; finish(); };

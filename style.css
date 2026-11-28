@@ -1946,3 +1946,4 @@ nav.tabs button[hidden] { display: none !important; }
 .bd-dacts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) { .bd-dav, .bd-hat, .bd-n { animation: none; } }
 .bd-dance ~ .fun-confetti, body:has(.bd-dance) .fun-confetti { z-index: 10000; }
+.dm-b.dm-vn { flex-wrap: wrap; } .dm-vn .dm-quote { flex: 1 0 100%; margin-left: 6px; width: auto; }

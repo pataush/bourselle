@@ -316,7 +316,7 @@ async function chatOpen(ref) {
     try { await post({ text, replyTo }); chatSeenNow(ref); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
   };
   f.querySelector("#dmSend").onclick = send;
-  if (typeof vnMicInit === "function") vnMicInit(f, post);
+  if (typeof vnMicInit === "function") vnMicInit(f, post, ctx);
   chatHold(f, ctx);
   if (!group && typeof bdayDance === "function") setTimeout(() => bdayDance(ref.tag, name, f, ctx), 450);
   const ta = f.querySelector("#dmText");
@@ -398,7 +398,7 @@ function chatMsgHTML(m, ctx) {
   let h = chatMsgHTML0(m, ctx);
   if (!m.del && m.from !== "sys") h = h.replace('<div class="dm-m', `<div data-id="${esc(m.id)}"${m.mine ? ` data-mid="${esc(m.id)}"` : ""} class="dm-m`);
   if (m.edited && !m.del) h = h.replace(/(<small class="dm-t">[^<]*)(<\/small><\/div>)$/, "$1 · modifié$2");
-  if (m.re && !m.del) h = h.replace('<div class="dm-b">', `<div class="dm-b"><button type="button" class="dm-quote" data-qto="${esc(m.re.id)}"><b>${esc(chatWho(m.re.from, ctx, m.re.name))}</b><span>${m.re.del ? "<i>Message supprimé</i>" : esc(m.re.txt || "")}</span></button>`);
+  if (m.re && !m.del) h = h.replace(m.kind === "voice" ? /<div class="dm-b dm-vn"[^>]*>/ : '<div class="dm-b">', x => `${x}<button type="button" class="dm-quote" data-qto="${esc(m.re.id)}"><b>${esc(chatWho(m.re.from, ctx, m.re.name))}</b><span>${m.re.del ? "<i>Message supprimé</i>" : esc(m.re.txt || "")}</span></button>`);
   return h;
 }
 const chatWho = (tg, ctx, nm) => { if (tg === SOC.tag) return "Toi"; if (!ctx.group) return favFirst(ctx.name); const x = (ctx.d.members || []).find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : nm || tg); };
