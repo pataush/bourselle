@@ -636,7 +636,8 @@ function socOpenPending() {
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ev => {
   const d = ev.data || {};
-  if (d.type === "bourselle-push") { socRefresh(); if (typeof projRefresh === "function") projRefresh(); if (typeof openDeal !== "undefined" && openDeal && tab === "accueil") showDeal(openDeal); if (document.visibilityState === "visible" && d.data && d.data.body) toast(d.data.body.split("\n")[0]); }
+  if (d.type === "bourselle-push" && d.data && typeof chatLive !== "undefined" && chatLive && (d.data.tag === "dm-" + chatLive.key || d.data.tag === "gc-" + chatLive.key.slice(2)) && document.querySelector("#sheet2Root.open .dm-sheet")) { chatLive.now(); return; }   // la discussion est ouverte : pas de bandeau, le message s'affiche directement
+  if (d.type === "bourselle-push") { socRefresh(); if (typeof chatLive !== "undefined" && chatLive) chatLive.now(); else if (typeof ensRefresh === "function") ensRefresh(); if (typeof projRefresh === "function") projRefresh(); if (typeof openDeal !== "undefined" && openDeal && tab === "accueil") showDeal(openDeal); if (document.visibilityState === "visible" && d.data && d.data.body) toast(d.data.body.split("\n")[0]); }
   if (d.type === "bourselle-open") { socRefresh(); openFromUrl(d.url); }
 });
 

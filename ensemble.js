@@ -280,6 +280,7 @@ async function chatOpen(ref) {
   if (!(typeof socOn === "function" && socOn())) { toast("Connecte-toi avec Google ou Microsoft pour écrire à tes proches"); return; }
   let d; try { d = chatNorm(ref, await socApi(chatPath(ref))); } catch (e) { toast(e.message); return; }
   const th = DMS.find(t => chatKey(t) === chatKey(ref)); if (th) th.unread = 0;
+  chatSeenNow(ref);
   const group = !!ref.gid, others = group ? d.members.filter(m => !m.me) : [];
   const name = group ? (d.title || others.map(m => favFirst(m.name || m.tag)).join(", ")) : d.peer.name || ref.nameHint || "@" + ref.tag;
   const av = group ? `<span class="fav-av grp">👥</span>` : `<span class="fav-av" data-avtag="${esc(ref.tag)}" data-avwave="1" style="background:${favColor("@" + ref.tag)}">${esc(favFirst(name).charAt(0))}</span>`;
@@ -303,13 +304,15 @@ async function chatOpen(ref) {
     if (atBottom || !draw.once) { box.scrollTop = box.scrollHeight; draw.once = true; }
   };
   const upd = j => { ctx.d = chatNorm(ref, j); draw(); };
+  // Un message arrive (notification reçue appli ouverte) : on recharge tout de suite, sans attendre le prochain passage
+  chatLive = { key: chatKey(ref), now: async () => { try { upd(await socApi(chatPath(ref))); chatSeenNow(ref); } catch (e) {} } };
   const post = async body => upd(await socApi(chatPath(ref), { method: "POST", body: JSON.stringify({ name: ensName(), ...body }) }));
   ctx.post = post;
   draw();
   const send = async () => {
     const ta = f.querySelector("#dmText"), text = ta.value.trim(); if (!text) return;
     ta.value = ""; ta.style.height = "";
-    try { await post({ text }); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
+    try { await post({ text }); chatSeenNow(ref); const b = f.querySelector("#dmBox"); b.scrollTop = b.scrollHeight; } catch (e) { ta.value = text; toast(e.message); }
   };
   f.querySelector("#dmSend").onclick = send;
   if (typeof vnMicInit === "function") vnMicInit(f, post);
@@ -335,11 +338,27 @@ async function chatOpen(ref) {
   // Les nouveaux messages arrivent pendant que la conversation est ouverte
   clearInterval(dmPoll);
   dmPoll = setInterval(async () => {
-    if (!document.querySelector(`.dm-sheet[data-chat="${chatKey(ref)}"]`)) { clearInterval(dmPoll); ensRefresh(); return; }
+    if (!document.querySelector(`.dm-sheet[data-chat="${chatKey(ref)}"]`)) { clearInterval(dmPoll); if (chatLive && chatLive.key === chatKey(ref)) chatLive = null; ensRefresh(); return; }
     if (document.hidden) return;
     try { upd(await socApi(chatPath(ref))); } catch (e) {}
   }, 4000);
 }
+// Discussion ouverte ou message envoyé : le compteur de non-lus et la notification du téléphone disparaissent tout de suite
+let chatLive = null;
+function chatSeenNow(ref) {
+  const k = chatKey(ref), th = DMS.find(t => chatKey(t) === k); if (th) th.unread = 0;
+  try { chatBtnSync(); if (typeof refreshBell === "function") refreshBell(); } catch (e) {}
+  document.querySelectorAll(`[data-dm="${ref.tag || "-"}"], [data-gc="${ref.gid || "-"}"]`).forEach(e => { e.classList.remove("unread"); e.querySelectorAll(".ep-badge").forEach(x => x.remove()); });
+  const tag = ref.gid ? "gc-" + ref.gid : "dm-" + ref.tag;
+  if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.getNotifications ? r.getNotifications() : []).then(ns => (ns || []).forEach(n => { if (n.tag === tag || n.tag === "seen") n.close(); })).catch(() => {});
+}
+// Fermer une discussion : la liste se met à jour aussitôt
+{ const root = document.getElementById("sheet2Root");
+  if (root && typeof MutationObserver !== "undefined") new MutationObserver(() => {
+    if (!chatLive || (root.classList.contains("open") && root.querySelector(`.dm-sheet[data-chat="${chatLive.key}"]`))) return;
+    clearInterval(dmPoll); chatLive = null;
+    setTimeout(() => { if (!root.classList.contains("open") && typeof render === "function") render(); ensRefresh(); }, 30);
+  }).observe(root, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true }); }
 // Ajouter des personnes : une conversation à deux devient une discussion à plusieurs (l'idée en cours suit, avec ses votes)
 function chatAddPeople(f, ctx) {
   const box = f.querySelector(".dm-sheet"); if (box.querySelector(".dm-addform")) return;
