@@ -9,7 +9,7 @@
 const PM_DEFS = [
   { id: "rev", label: "Revolut", ic: "⚫", has: p => !!p.revolut, sum: p => "@" + p.revolut },
   { id: "wero", label: "Wero", ic: "🟡", has: p => !!(p.wero || p.weroQr), sum: p => p.wero || "QR code" },
-  { id: "pp", label: "PayPal", ic: "🔵", has: p => !!(p.paypal || p.ppId), sum: p => p.paypal ? "paypal.me/" + p.paypal : p.ppId },
+  { id: "pp", label: "PayPal", ic: "🔵", has: p => !!(p.paypal || p.ppId || p.ppQr), sum: p => p.paypal ? "paypal.me/" + p.paypal : p.ppId || "QR code" },
   { id: "iban", label: "Virement (RIB)", ic: "🏦", has: p => !!p.iban, sum: p => PAY.ibanFmt(p.iban).slice(0, 14) + "…" },
   { id: "momo", label: "Mobile Money", ic: "📱", has: p => !!(p.momo && (p.momo.num || p.momo.qr)), sum: p => `${p.momo.op}${p.momo.num ? " · " + p.momo.num : ""}` },
   { id: "link", label: "Autre lien", ic: "🔗", has: p => !!p.link, sum: p => String(p.link).replace(/^https:\/\/(www\.)?/, "").slice(0, 24) },
@@ -38,6 +38,7 @@ async function payPut(patch) {
   const p = { ...(SOC.pay || {}), ...patch };
   const body = { name: p.name || "", iban: p.iban || "", paypal: p.paypal || "", ppId: p.ppId || "", link: p.link || "", revolut: p.revolut || "", wero: p.wero || "", order: p.order || [],
     weroQr: patch.weroQr !== undefined ? patch.weroQr : p.weroQr ? "keep" : "",
+    ppQr: patch.ppQr !== undefined ? patch.ppQr : p.ppQr ? "keep" : "",
     momo: patch.momo !== undefined ? patch.momo : p.momo ? { op: p.momo.op, num: p.momo.num || "", qr: p.momo.qr ? "keep" : "", ussd: p.momo.ussd || "" } : { op: "Autre", num: "", qr: "" } };
   const j = await socApi("/me/pay", { method: "POST", body: JSON.stringify(body) });
   SOC.pay = j.pay; SOC.payToken = j.token || ""; SOC.payLoaded = true;
@@ -172,7 +173,7 @@ function payMethodEdit(id, back, prefill) {
   const body = {
     rev: () => fld("pmV", "Ton identifiant Revolut", `placeholder="ex. annemartin (ce qui suit revolut.me/)" autocapitalize="off" value="${esc(p.revolut || "")}"`),
     wero: () => fld("pmV", "Ton numéro de téléphone ou ton e-mail Wero", `placeholder="ex. +33 6 12 34 56 78" autocapitalize="off" value="${esc(prefill.wero || p.wero || "")}"`) + qrBox(p.weroQr, "Dans l'appli Wero ou celle de ta banque (rubrique Wero), affiche ton QR code, fais une capture d'écran et choisis-la ici."),
-    pp: () => fld("pmV", "Ton nom PayPal.me (le plus pratique)", `placeholder="ex. annemartin (ce qui suit paypal.me/)" autocapitalize="off" value="${esc(p.paypal || "")}"`) + fld("pmV2", "Ou l'e-mail / le téléphone de ton compte PayPal", `placeholder="ex. anne@mail.fr" autocapitalize="off" value="${esc(p.ppId || "")}"`) + `<p class="hint" style="margin:4px 0 0">Avec PayPal.me, le montant est déjà rempli. Sinon, la personne colle ton e-mail dans PayPal.</p>`,
+    pp: () => fld("pmV", "Ton nom PayPal.me (le plus pratique)", `placeholder="ex. annemartin (ce qui suit paypal.me/)" autocapitalize="off" value="${esc(p.paypal || "")}"`) + fld("pmV2", "Ou l'e-mail / le téléphone de ton compte PayPal", `placeholder="ex. anne@mail.fr" autocapitalize="off" value="${esc(p.ppId || "")}"`) + `<p class="hint" style="margin:4px 0 0">Avec PayPal.me, le montant est déjà rempli. Sinon, la personne colle ton e-mail dans PayPal.</p>` + qrBox(p.ppQr, "Dans l'appli PayPal, touche « Recevoir » puis affiche ton QR code, fais une capture d'écran et choisis-la ici."),
     link: () => fld("pmV", "Ton lien de paiement", `placeholder="https://… (Lydia, Sumeria, Paylib…)" value="${esc(p.link || "")}"`),
     iban: () => fld("pmN", "Titulaire du compte", `placeholder="ex. Anne Martin" value="${esc(p.name || "")}"`) + fld("pmV", "IBAN", `placeholder="FR76 …" autocapitalize="characters" value="${esc(prefill.iban || (p.iban ? PAY.ibanFmt(p.iban) : ""))}"`) + `<p class="hint" style="margin:4px 0 0">Ceux qui te paient verront un QR code de virement déjà rempli (montant et motif).</p>`,
     momo: () => `${fld("pmU", "Code pour envoyer de l'argent (facultatif)", `placeholder="ex. *880# ou #144#" inputmode="tel" value="${esc(p.momo && p.momo.ussd || "")}"`)}<p class="hint" style="margin:4px 0 8px">Ceux qui te paient pourront le composer d'un geste.</p>
@@ -180,7 +181,7 @@ function payMethodEdit(id, back, prefill) {
       ${fld("pmN", "Nom (facultatif)", `value="${esc(p.name || "")}"`)}
       ${qrBox(p.momo && p.momo.qr, "Dans ton appli Mobile Money, affiche « Mon QR code », fais une capture d'écran et choisis-la ici.")}`,
   }[id];
-  const qrId = id === "wero" ? p.weroQr : p.momo && p.momo.qr;
+  const qrId = id === "wero" ? p.weroQr : id === "pp" ? p.ppQr : p.momo && p.momo.qr;
   let qrState = qrId ? "keep" : "";
   const f = openForm(`<div class="f2"><h3>${d.ic} ${esc(d.label)}</h3>${body()}
     ${on ? `<div class="acts" style="margin-top:12px">${first ? `<span class="hint">⭐ Proposé en premier</span>` : `<button type="button" class="btn" id="pmFirst">⭐ Proposer en premier</button>`}<button type="button" class="btn danger" id="pmDel">Retirer</button></div>` : ""}</div>`, () => {
@@ -192,8 +193,8 @@ function payMethodEdit(id, back, prefill) {
       const x = v.replace(/^@/, "").replace(/^https?:\/\/(www\.)?paypal\.me\//i, "").replace(/\/.*$/, ""), v2 = f.querySelector("#pmV2").value.trim();
       if (x && !/^[A-Za-z0-9]{1,40}$/.test(x)) { toast("Nom PayPal.me invalide"); return false; }
       if (v2 && !(/^\+?[0-9]{8,15}$/.test(v2.replace(/[\s.-]/g, "")) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v2))) { toast("Indique l'e-mail ou le téléphone de ton compte PayPal"); return false; }
-      if (!x && !v2) { toast("Indique ton PayPal.me ou l'e-mail de ton compte"); return false; }
-      patch.paypal = x; patch.ppId = v2;
+      if (!x && !v2 && !qrState) { toast("Indique ton PayPal.me, l'e-mail de ton compte ou ajoute ton QR code"); return false; }
+      patch.paypal = x; patch.ppId = v2; patch.ppQr = qrState;
     }
     if (id === "link") { if (!/^https:\/\/\S{4,}$/.test(v)) { toast("Le lien doit commencer par https://"); return false; } patch.link = v; }
     if (id === "iban") { if (!PAY.ibanOk(v)) { toast("IBAN invalide : vérifie-le"); return false; } if (!nm) { toast("Indique le titulaire du compte"); return false; } patch.iban = PAY.clean(v); patch.name = nm; }
@@ -205,11 +206,11 @@ function payMethodEdit(id, back, prefill) {
   const fst = f.querySelector("#pmFirst"); if (fst) fst.onclick = () => payPut({ order: [id, ...(p.order || []).filter(x => x !== id)] }).then(() => { toast(`${d.label} proposé en premier`); closeForm(); back && setTimeout(back, 200); }).catch(e => toast(e.message));
   const del = f.querySelector("#pmDel"); if (del) del.onclick = () => {
     if (del.dataset.c !== "1") { del.dataset.c = "1"; del.textContent = "Confirmer ?"; return; }
-    const patch = { rev: { revolut: "" }, wero: { wero: "", weroQr: "" }, pp: { paypal: "", ppId: "" }, link: { link: "" }, iban: { iban: "" }, momo: { momo: { op: "Autre", num: "", qr: "" } } }[id];
+    const patch = { rev: { revolut: "" }, wero: { wero: "", weroQr: "" }, pp: { paypal: "", ppId: "", ppQr: "" }, link: { link: "" }, iban: { iban: "" }, momo: { momo: { op: "Autre", num: "", qr: "" } } }[id];
     patch.order = (p.order || []).filter(x => x !== id);
     payPut(patch).then(() => { toast(`${d.label} retiré`); closeForm(); back && setTimeout(back, 200); }).catch(e => toast(e.message));
   };
-  if (id === "momo" || id === "wero") {
+  if (id === "momo" || id === "wero" || id === "pp") {
     const prev = f.querySelector("#pyQrPrev"), qin = f.querySelector("#pyQrIn"), qdel = f.querySelector("#pyQrDel");
     const showPrev = src => { prev.innerHTML = src ? `<img alt="QR">` : ""; if (src) prev.firstChild.src = src; prev.hidden = !src; };
     showPrev(""); if (qrId) PAY.momoQr(qrId).then(showPrev).catch(() => {});

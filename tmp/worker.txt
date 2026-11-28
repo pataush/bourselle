@@ -197,7 +197,7 @@ const grpPub = g => ({ id: g.id, name: g.name, owner: g.ownerTag, ownerMid: g.ow
 // ---------- Me faire payer ----------
 // Coordonnées que l'utilisateur choisit de montrer à ceux qui lui doivent de l'argent (membres de ses groupes, lien de paiement).
 const MOMO_OPS = ["MTN MoMo", "Orange Money", "Wave", "Moov Money", "Airtel Money", "M-Pesa", "Free Money", "Autre"];
-const payPub = p => p && (p.iban || p.paypal || p.ppId || p.link || p.revolut || p.wero || p.weroQr || (p.momo && (p.momo.num || p.momo.qr))) ? { name: p.name || "", iban: p.iban || "", paypal: p.paypal || "", ppId: p.ppId || "", link: p.link || "", revolut: p.revolut || "", wero: p.wero || "", weroQr: p.weroQr || "", order: p.order || [], momo: p.momo && (p.momo.num || p.momo.qr) ? { op: p.momo.op, num: p.momo.num || "", qr: p.momo.qr || "", ussd: p.momo.ussd || "" } : null } : null;
+const payPub = p => p && (p.iban || p.paypal || p.ppId || p.ppQr || p.link || p.revolut || p.wero || p.weroQr || (p.momo && (p.momo.num || p.momo.qr))) ? { name: p.name || "", iban: p.iban || "", paypal: p.paypal || "", ppId: p.ppId || "", ppQr: p.ppQr || "", link: p.link || "", revolut: p.revolut || "", wero: p.wero || "", weroQr: p.weroQr || "", order: p.order || [], momo: p.momo && (p.momo.num || p.momo.qr) ? { op: p.momo.op, num: p.momo.num || "", qr: p.momo.qr || "", ussd: p.momo.ussd || "" } : null } : null;
 async function payOf(env, email) { return email ? payPub(await kvJ(env, "pay:" + email)) : null; }
 function ibanOk(iban) {
   const s = String(iban || "").replace(/\s+/g, "").toUpperCase();
@@ -1658,7 +1658,7 @@ async function social(req, env, url, cors) {
     const tag = await env.CODES.get("owner:" + em);
     if (tag && await env.CODES.get("tag:" + tag) === em) await del("tag:" + tag);
     const pay = await kvJ(env, "pay:" + em);
-    if (pay) { if (pay.token) await del("ptk:" + pay.token); if (pay.weroQr) await del("pqr:" + pay.weroQr); if (pay.momo && pay.momo.qr) await del("pqr:" + pay.momo.qr); }
+    if (pay) { if (pay.token) await del("ptk:" + pay.token); if (pay.weroQr) await del("pqr:" + pay.weroQr); if (pay.ppQr) await del("pqr:" + pay.ppQr); if (pay.momo && pay.momo.qr) await del("pqr:" + pay.momo.qr); }
     for (const k of ["owner", "pay", "av", "push", "rem", "sess", "oal", "dms", "di", "gi", "pi", "in", "out", "acts", "chals", "invj", "code", "rl", "rlc", "rldc", "rlp"]) await del(k + ":" + em);
     const fb = (await kvJ(env, "feedbacks", [])) || []; if (fb.some(x => x.email === em)) await kvP(env, "feedbacks", fb.filter(x => x.email !== em));
     return json({ ok: true, tag: tag || "" }, 200, cors);
@@ -1762,12 +1762,21 @@ async function social(req, env, url, cors) {
       if (wqr) await env.CODES.delete("pqr:" + wqr);
       wqr = rid(16); await env.CODES.put("pqr:" + wqr, body.weroQr);
     }
+    // QR code PayPal (« Recevoir » dans l'appli PayPal), gardé comme celui de Wero
+    let pqr2 = old.ppQr || "";
+    if (body.ppQr === "" || body.ppQr === null) { if (pqr2) await env.CODES.delete("pqr:" + pqr2); pqr2 = ""; }
+    else if (typeof body.ppQr === "string" && body.ppQr.startsWith("data:")) {
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.ppQr)) throw new HttpErr(400, "image du QR code invalide");
+      if (body.ppQr.length > 560000) throw new HttpErr(413, "image du QR code trop lourde");
+      if (pqr2) await env.CODES.delete("pqr:" + pqr2);
+      pqr2 = rid(16); await env.CODES.put("pqr:" + pqr2, body.ppQr);
+    }
     // PayPal sans lien paypal.me : l'e-mail ou le téléphone du compte
     let ppId = String(body.ppId || "").trim(); if (!ppId.includes("@")) ppId = ppId.replace(/[\s.-]/g, ""); else ppId = ppId.toLowerCase();
     if (ppId && !(/^\+?[0-9]{8,15}$/.test(ppId) || okEmail(ppId))) throw new HttpErr(400, "PayPal : indique l'e-mail ou le téléphone de ton compte");
-    if (!iban && !paypal && !ppId && !link && !revolut && !wero && !wqr && !momo) { await env.CODES.delete("pay:" + me.email); if (old.token) await env.CODES.delete("ptk:" + old.token); return json({ pay: null, token: "" }, 200, cors); }
+    if (!iban && !paypal && !ppId && !pqr2 && !link && !revolut && !wero && !wqr && !momo) { await env.CODES.delete("pay:" + me.email); if (old.token) await env.CODES.delete("ptk:" + old.token); return json({ pay: null, token: "" }, 200, cors); }
     const order = (Array.isArray(body.order) ? body.order : old.order || []).map(String).filter(x => ["rev", "wero", "pp", "link", "iban", "momo"].includes(x)).slice(0, 6);
-    const p = { name, iban, paypal, ppId, link, revolut, wero, weroQr: wqr, momo, order, token: old.token || rid(14), updated: Date.now() };
+    const p = { name, iban, paypal, ppId, ppQr: pqr2, link, revolut, wero, weroQr: wqr, momo, order, token: old.token || rid(14), updated: Date.now() };
     await kvP(env, "pay:" + me.email, p); if (!old.token) await env.CODES.put("ptk:" + p.token, me.email);
     return json({ pay: payPub(p), token: p.token }, 200, cors);
   }

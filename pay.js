@@ -33,7 +33,7 @@ const PAY = {
     if (p.revolut) m.push({ id: "rev", label: "Revolut", sub: "@" + p.revolut, url: "https://revolut.me/" + encodeURIComponent(p.revolut) });
     if (p.wero || p.weroQr) m.push({ id: "wero", label: "Wero", sub: p.wero || "QR code" });
     if (p.paypal) m.push({ id: "pp", label: "PayPal", sub: "paypal.me/" + p.paypal, url: PAY.paypalUrl(p.paypal, amount, cur) });
-    else if (p.ppId) m.push({ id: "pp", label: "PayPal", sub: p.ppId });
+    else if (p.ppId || p.ppQr) m.push({ id: "pp", label: "PayPal", sub: p.ppId || "QR code" });
     if (p.link) m.push({ id: "link", label: "Lien de paiement", sub: String(p.link).replace(/^https:\/\/(www\.)?/, "").slice(0, 28), url: p.link });
     if (p.iban) m.push({ id: "iban", label: "Virement", sub: "IBAN " + PAY.ibanFmt(p.iban).slice(0, 9) + "…" });
     if (p.momo && (p.momo.num || p.momo.qr)) m.push({ id: "momo", label: p.momo.op || "Mobile Money", sub: p.momo.num || "QR code" });
@@ -62,7 +62,7 @@ const PAY = {
         const svg = qrSvg(x.url);
         body = `<a class="btn primary pay-open" target="_blank" rel="noopener noreferrer" href="${esc2(x.url)}">${esc2(t("Ouvrir {x}").replace("{x}", x.id === "link" ? t("le lien de paiement") : x.label))} ↗</a>
           <p class="pay-hint">${esc2(t(x.id === "link" ? "Le lien s'ouvre dans l'appli concernée si elle est installée, sinon dans le navigateur." : "S'ouvre dans l'appli {x} si elle est installée, sinon sur le site.").replace("{x}", x.label))}</p>
-          ${svg ? `<div class="pay-qr">${svg}<p>${esc2(t("Tu paies depuis un autre téléphone ? Scanne ce QR code."))}</p></div>` : ""}
+          ${x.id === "pp" && p.ppQr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.ppQr)}" alt="QR PayPal"><p>${esc2(t("Tu paies depuis un autre téléphone ? Scanne ce QR code avec l'appli PayPal."))}</p></div>` : svg ? `<div class="pay-qr">${svg}<p>${esc2(t("Tu paies depuis un autre téléphone ? Scanne ce QR code."))}</p></div>` : ""}
           ${x.id === "pp" ? "" : rowAmt}${rowNote}`;
       } else if (x.id === "wero") {
         body = `${p.weroQr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.weroQr)}" alt="QR Wero"><p>${esc2(t("Scanne ce QR code depuis l'appli Wero ou celle de ta banque."))}</p></div>` : ""}
@@ -70,9 +70,10 @@ const PAY = {
           <a class="btn primary pay-open" target="_blank" rel="noopener" href="${esc2(PAY.weroApp())}">${esc2(t("Ouvrir l'appli Wero"))} ↗</a>
           <p class="pay-hint">${esc2(t(p.wero ? "Ou ouvre l'appli de ta banque, rubrique Wero, et envoie le montant à ce numéro ou cet e-mail." : "Ou ouvre l'appli de ta banque, rubrique Wero, et scanne le QR code."))}</p>${rowAmt}${rowNote}`;
       } else if (x.id === "pp") {
-        body = `<div class="pay-row"><span>PayPal</span><b class="mono">${esc2(p.ppId)}</b><button type="button" class="linkbtn" data-copy="${esc2(p.ppId)}">${esc2(t("Copier"))}</button></div>
+        body = `${p.ppQr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.ppQr)}" alt="QR PayPal"><p>${esc2(t("Scanne ce QR code depuis l'appli PayPal."))}</p></div>` : ""}
+          ${p.ppId ? `<div class="pay-row"><span>PayPal</span><b class="mono">${esc2(p.ppId)}</b><button type="button" class="linkbtn" data-copy="${esc2(p.ppId)}">${esc2(t("Copier"))}</button></div>` : ""}
           <a class="btn primary pay-open" target="_blank" rel="noopener" href="https://www.paypal.com/myaccount/transfer/homepage/pay">${esc2(t("Ouvrir PayPal"))} ↗</a>
-          <p class="pay-hint">${esc2(t("Dans PayPal, choisis « Envoyer » et colle cet e-mail ou ce numéro."))}</p>${rowAmt}${rowNote}`;
+          <p class="pay-hint">${esc2(t(p.ppId ? "Dans PayPal, choisis « Envoyer » et colle cet e-mail ou ce numéro." : "Dans PayPal, choisis « Envoyer » puis scanne le QR code."))}</p>${rowAmt}${rowNote}`;
       } else if (x.id === "iban") {
         const svg = qrSvg(qrTxt);
         body = `${svg ? `<div class="pay-qr">${svg}<p>${esc2(t("Scanne ce QR code avec l'appli de ta banque : le virement est déjà rempli."))}</p></div>` : ""}
