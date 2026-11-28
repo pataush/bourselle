@@ -100,5 +100,32 @@ function obDraw() {
 function obClose(done) {
   const el = document.getElementById("obRoot"); if (el) { el.hidden = true; el.innerHTML = ""; }
   document.documentElement.classList.remove("ob-on");
-  if (done) { settings.obDone = 1; if (typeof statHit === "function") statHit("ob"); saveSettings(); render(); if (typeof funConfetti === "function") funConfetti(); toast(settings.firstName ? `C'est parti, ${settings.firstName} !` : "C'est parti !"); }
+  if (done) { settings.obDone = 1; settings.startOn = 1; if (typeof statHit === "function") statHit("ob"); saveSettings(); render(); if (typeof funConfetti === "function") funConfetti(); toast(settings.firstName ? `C'est parti, ${settings.firstName} !` : "C'est parti !"); }
+}
+
+// ---------- Premiers pas (accueil) ----------
+// Pour un nouveau venu : quelques gestes qui se cochent tout seuls. Disparaît quand tout est fait, ou si on la masque.
+function startSteps() {
+  const soc = typeof socOn === "function" && socOn();
+  const L = [
+    { k: "bud", t: "Fixer mon budget du mois", done: () => (settings.cats || []).some(c => Number(c.budget) > 0), go: () => typeof pfGoto === "function" ? pfGoto("Budget mensuel par catégorie") : switchTab("reglages") },
+    { k: "tx", t: "Noter ma première dépense", done: () => allItems().length > 0, go: () => openSheet(null) },
+    { k: "pro", t: "Ajouter un proche", done: () => (typeof socContacts === "function" && socContacts().length > 0) || Object.keys(groups || {}).length > 0, go: () => typeof favAddContact === "function" ? favAddContact() : switchTab("partage"), soc: true },
+    { k: "pay", t: "Indiquer comment on me paie", done: () => !!(typeof SOC !== "undefined" && SOC.pay && typeof PM_DEFS !== "undefined" && PM_DEFS.some(d => d.has(SOC.pay))), go: () => editPay({ methods: true }), soc: true },
+    { k: "push", t: "Activer les notifications", done: () => typeof pushOn === "function" && pushOn(), go: () => typeof enablePush === "function" && enablePush().then(() => render()), soc: true, ok: () => "Notification" in window && "serviceWorker" in navigator },
+  ];
+  return L.filter(s => (!s.soc || soc) && (!s.ok || s.ok()));
+}
+function startHTML() {
+  if (!settings.obDone || !settings.startOn || settings.startOff) return "";   // seulement les nouveaux comptes (après l'accueil)
+  const S = startSteps(), n = S.filter(s => s.done()).length;
+  if (n === S.length) { settings.startOff = 1; saveSettings(); setTimeout(() => { if (typeof funConfetti === "function") funConfetti(); toast("🎉 Bravo, tu as fait tes premiers pas sur Bourselle !"); }, 400); return ""; }
+  return `<div class="card st-card"><div class="st-h"><b>🚀 Premiers pas</b><small>${n} / ${S.length}</small><button type="button" class="linkbtn" id="stOff">Masquer</button></div>
+    <div class="act-bar"><i style="width:${Math.round(n / S.length * 100)}%"></i></div>
+    ${S.map(s => { const d = s.done(); return `<button type="button" class="st-row${d ? " done" : ""}" data-st="${s.k}"${d ? " disabled" : ""}><span class="st-ck">${d ? "✓" : ""}</span><span>${esc(s.t)}</span>${d ? "" : `<i>›</i>`}</button>`; }).join("")}</div>`;
+}
+function startBind(root) {
+  const c = root.querySelector(".st-card"); if (!c) return;
+  c.querySelector("#stOff").onclick = () => { settings.startOff = 1; saveSettings(); render(); toast("Masqué. Tu retrouveras tout dans le menu de ta photo."); };
+  c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { const s = startSteps().find(x => x.k === b.dataset.st); if (s) s.go(); });
 }

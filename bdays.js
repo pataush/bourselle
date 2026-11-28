@@ -91,8 +91,23 @@ async function bdSync(force) {
   saveSettings();
   if (JSON.stringify(settings.bdays) !== before && typeof render === "function") render();
 }
+// Rappels par notification (même appli fermée) : le serveur garde seulement prénom + jour/mois, et prévient 7 jours avant et le jour J
+async function bdRemSync() {
+  if (!(typeof socOn === "function" && socOn())) return;
+  const items = (settings.bdays || []).map(b => ({ d: b.d, n: favFirst(b.name || "") })).filter(x => BD_RE.test(x.d) && x.n).sort((a, b) => (a.d + a.n).localeCompare(b.d + b.n));
+  const sig = JSON.stringify(items) + (window.LANG || "fr");
+  if (settings.bdRemSig === sig) return;
+  try { await socApi("/me/bdrem", { method: "POST", body: JSON.stringify({ items, lang: window.LANG === "en" ? "en" : "fr" }) }); settings.bdRemSig = sig; saveSettings(); } catch (e) {}
+}
+// Lien « ?anniv=1 » (notification d'anniversaire) : ouvre la liste une fois connecté
+{ const q = new URLSearchParams(location.search); if (q.get("anniv")) { try { sessionStorage.setItem("bourselle-anniv", "1"); } catch (e) {} history.replaceState(null, "", location.pathname); } }
 // Après chaque rafraîchissement social, et quand on ajoute un proche
-if (typeof socRefresh === "function") { const _sr = socRefresh; socRefresh = async function (...a) { const r = await _sr.apply(this, a); setTimeout(() => bdSync(false), 400); return r; }; }
+if (typeof socRefresh === "function") { const _sr = socRefresh; socRefresh = async function (...a) { const r = await _sr.apply(this, a); setTimeout(() => bdSync(false).then(bdRemSync), 400);
+  let an = ""; try { an = sessionStorage.getItem("bourselle-anniv") || ""; sessionStorage.removeItem("bourselle-anniv"); } catch (e) {}
+  if (an && typeof funBdays === "function") setTimeout(funBdays, 900);
+  return r; }; }
+// Chaque changement de la liste (ajout, import, retrait) part au serveur peu après
+if (typeof saveSettings === "function") { const _ss = saveSettings; let bt = null; saveSettings = function (...a) { const r = _ss.apply(this, a); clearTimeout(bt); bt = setTimeout(() => { if ((settings.bdays || []).length || settings.bdRemSig) bdRemSync(); }, 1500); return r; }; }
 if (typeof socAdded === "function") { const _sa = socAdded; socAdded = function (...a) { const r = _sa.apply(this, a); setTimeout(() => bdSync(true), 800); return r; }; }
 
 // Fichier de contacts .vcf : on lit les noms (FN) et les dates (BDAY), sans rien envoyer nulle part

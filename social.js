@@ -609,6 +609,7 @@ function pushBind() { const b = document.getElementById("pushTgl"); if (b) b.onc
 function openFromUrl(u) {
   let p; try { p = new URL(u, location.href).searchParams; } catch (e) { return; }
   const g = p.get("g"), t = p.get("tab"), dl = p.get("d"), pj = p.get("pj");
+  if (p.get("anniv") && typeof funBdays === "function") { funBdays(); return; }
   if (dl && typeof showDeal === "function") { showDeal(dl); return; }
   if (pj && typeof showProject === "function") { showProject(pj); return; }
   if (g) { if (groups[g]) { openGroup = g; switchTab("partage"); window.scrollTo(0, 0); } else SOC.openLater = g; }

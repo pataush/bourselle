@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "169";
+const APP_VERSION = "170";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -1060,11 +1060,7 @@ function renderReglages() {
   document.getElementById("impBtn2").onclick = startImport;
   document.getElementById("warnDays").onchange = e => { const v = parseInt(e.target.value, 10); if (v > 0 && v < 1000) { settings.warnDays = v; saveSettings(); render(); } else e.target.value = warnDays(); };
   document.getElementById("dl").onclick = exportCSV;
-  document.getElementById("dlAll").onclick = () => {
-    const m = clone(months);
-    for (const d of Object.values(m)) for (const t of Object.values(d.items || {})) delete t.files;
-    saveFile(`bourselle-sauvegarde-${todayISO()}.json`, JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1));
-  };
+  document.getElementById("dlAll").onclick = () => backupDownload();
   document.getElementById("importFile").onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = "";
     if (!f) return;
@@ -1083,6 +1079,7 @@ function renderReglages() {
   document.getElementById("logout").onclick = e => {
     const b = e.currentTarget;
     if (dirty || saving) { toast("Patiente, l'enregistrement est en cours…"); flush(); return; }
+    if (store && store.id === "local") { leaveTrialAsk(); return; }
     if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = store && store.id === "local" ? "Confirmer (tes données restent sur cet appareil)" : "Confirmer la déconnexion"; setTimeout(() => { b.dataset.c = ""; b.textContent = b.dataset.l; }, 3000); return; }
     signOut();
   };
@@ -3699,6 +3696,40 @@ function hideLogin() {
 }
 // Mode essai → compte Google / Microsoft : les données d'essai sont transférées dans le cloud.
 const MIGRATE_KEY = "bourselle-migrate", DEMO_KEY = "bourselle-demo";
+// Sauvegarde complète dans un fichier (budgets, opérations, abonnements, dettes…, sans les factures)
+function backupDownload() {
+  const m = clone(months);
+  for (const d of Object.values(m)) for (const t of Object.values(d.items || {})) delete t.files;
+  saveFile(`bourselle-sauvegarde-${todayISO()}.json`, JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1));
+  try { localStorage.setItem("bourselle-backup-at", String(Date.now())); } catch (e) {}
+}
+// Mode essai : les données ne sont que sur ce téléphone. Avant de quitter, on propose de les garder.
+function leaveTrialAsk() {
+  const has = allItems().length || Object.keys(groups || {}).length || Object.keys(debts || {}).length;
+  if (!has) { signOut(); return; }
+  const f = openForm(`<div class="f2"><h3>💾 Avant de partir</h3><p class="hint" style="margin:0 0 12px">Tes données d'essai ne sont que sur ce téléphone. Garde-les avant de quitter :</p>
+    <button type="button" class="btn primary" id="lvAcc" style="width:100%">Créer mon compte (Google ou Microsoft)<small style="display:block;font-weight:500;opacity:.85">tout est transféré dans ton cloud</small></button>
+    <button type="button" class="btn" id="lvFile" style="width:100%;margin-top:8px">📄 Télécharger une sauvegarde (fichier)</button>
+    <button type="button" class="linkbtn" id="lvGo" style="display:block;margin:14px auto 0;color:var(--bad)">Quitter sans sauvegarder</button></div>`, () => true);
+  f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Rester";
+  f.querySelector("#lvAcc").onclick = () => { closeForm(); setTimeout(() => { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); }, 220); };
+  f.querySelector("#lvFile").onclick = () => { backupDownload(); toast("Sauvegarde téléchargée ✓ Range-la dans Fichiers"); const g = f.querySelector("#lvGo"); g.textContent = "Quitter le mode essai"; g.style.color = ""; };
+  f.querySelector("#lvGo").onclick = () => { closeForm(); setTimeout(() => signOut(), 220); };
+}
+// Mode essai : un rappel par semaine pour sauvegarder (si quelque chose a été noté depuis)
+function trialBackupHTML() {
+  if (!store || store.id !== "local" || !allItems().length) return "";
+  let at = 0, off = 0; try { at = Number(localStorage.getItem("bourselle-backup-at") || 0); off = Number(localStorage.getItem("bourselle-backup-off") || 0); } catch (e) {}
+  const wk = 7 * 864e5; if (Date.now() - Math.max(at, off) < wk) return "";
+  return `<div class="card tb-card"><b>💾 Sauvegarde tes données d'essai</b><small class="hint">Elles ne sont que sur ce téléphone. Un fichier à garder, ou ton compte pour ne rien perdre.</small>
+    <div class="dm-cta"><button type="button" class="btn primary" id="tbFile">Télécharger</button><button type="button" class="btn" id="tbAcc">Créer mon compte</button><button type="button" class="linkbtn" id="tbLater">Plus tard</button></div></div>`;
+}
+function trialBackupBind(root) {
+  const c = root.querySelector(".tb-card"); if (!c) return;
+  c.querySelector("#tbFile").onclick = () => { backupDownload(); toast("Sauvegarde téléchargée ✓"); render(); };
+  c.querySelector("#tbAcc").onclick = () => { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); };
+  c.querySelector("#tbLater").onclick = () => { try { localStorage.setItem("bourselle-backup-off", String(Date.now())); } catch (e) {} render(); };
+}
 async function linkAccount(id) {
   if (dirty) { clearTimeout(saveTimer); await flush(); }
   localStorage.setItem(MIGRATE_KEY, "1");

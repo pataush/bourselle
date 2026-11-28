@@ -131,6 +131,8 @@ function renderHome() {
   let html = banner + `<div class="wg-top"><b>Mon accueil</b><span class="wg-tb">${wgEdit ? `<button type="button" class="ep-btn" id="wgBg">🖼 Fond</button>` : ""}<button type="button" class="ep-btn ${wgEdit ? "on" : "good"}" id="wgEdit">${wgEdit ? "✓ Terminé" : "✏️ Personnaliser"}</button></span></div>`;
   if (wgEdit) html += `<p class="wg-tip">✋ Appuie longuement sur un widget puis fais-le glisser pour le déplacer · ✕ pour le retirer · ⤢ rond, demi ou large · 🎨 sa couleur ou sa page</p>`;
   else if (typeof funTip === "function") html += `<p class="wg-hint">${esc(funTip())}</p>`;
+  if (!wgEdit && typeof trialBackupHTML === "function") html += trialBackupHTML();
+  if (!wgEdit && typeof startHTML === "function") html += startHTML();
   // La page « Mes proches » n'apparaît qu'une fois qu'on a un premier proche (ou en personnalisant)
   const hasP = wgEdit || (typeof socContacts === "function" && socContacts().length) || Object.keys(groups || {}).length || (typeof DMS !== "undefined" && DMS.length) || (typeof DEALS !== "undefined" && DEALS.length);
   // Ordre des pages : chacun choisit ce qu'il voit en premier (« Mon argent » ou « Mes proches »)
@@ -142,6 +144,7 @@ function renderHome() {
     ${ids.length > 1 ? "" : "-->"}<div class="wg-pages" id="wgPages">${ids.map(p => `<div class="wg-grid${wgEdit ? " edit" : ""}" data-p="${p}">${L.map((x, i) => [x, i]).filter(([x]) => (x.p || 0) === p).map(([x, i]) => wgCard(x, i)).join("")}
       ${L.some(x => (x.p || 0) === p) ? "" : `<p class="wg-empty">Page vide : ajoute des widgets ici.</p>`}<button type="button" class="wg-add" data-wadd="${p}">＋ Ajouter un widget</button></div>`).join("")}</div>`;
   view.innerHTML = html;
+  if (typeof startBind === "function") startBind(view); if (typeof trialBackupBind === "function") trialBackupBind(view);
   const pages = view.querySelector("#wgPages");
   const sel = p => view.querySelectorAll("[data-wpg]").forEach(b => b.setAttribute("aria-selected", String(+b.dataset.wpg === p)));
   const setPg = (p, smooth) => { wgPage = p; sel(p); pages.scrollTo({ left: Math.max(0, ids.indexOf(p)) * pages.clientWidth, behavior: smooth ? "smooth" : "auto" }); };
