@@ -398,9 +398,17 @@ function chatMsgHTML(m, ctx) {
   let h = chatMsgHTML0(m, ctx);
   if (!m.del && m.from !== "sys") h = h.replace('<div class="dm-m', `<div data-id="${esc(m.id)}"${m.mine ? ` data-mid="${esc(m.id)}"` : ""} class="dm-m`);
   if (m.edited && !m.del) h = h.replace(/(<small class="dm-t">[^<]*)(<\/small><\/div>)$/, "$1 · modifié$2");
+  if (m.reacts && !m.del) { const i = h.lastIndexOf('<small class="dm-t">'); if (i > 0) h = h.slice(0, i) + chatReactsHTML(m, ctx) + h.slice(i); }
   if (m.re && !m.del) h = h.replace(m.kind === "voice" ? /<div class="dm-b dm-vn"[^>]*>/ : '<div class="dm-b">', x => `${x}<button type="button" class="dm-quote" data-qto="${esc(m.re.id)}"><b>${esc(chatWho(m.re.from, ctx, m.re.name))}</b><span>${m.re.del ? "<i>Message supprimé</i>" : esc(m.re.txt || "")}</span></button>`);
   return h;
 }
+const CHAT_REACTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+function chatReactsHTML(m, ctx) {
+  const by = {}; Object.entries(m.reacts || {}).forEach(([tg, e]) => (by[e] = by[e] || []).push(tg));
+  const mine = (m.reacts || {})[SOC.tag];
+  return `<div class="dm-reacts">${CHAT_REACTS.filter(e => by[e]).map(e => `<button type="button" class="dm-rx${mine === e ? " on" : ""}" data-rx="${esc(m.id)}" data-e="${e}" title="${esc(by[e].map(t => chatWho(t, ctx)).join(", "))}">${e}${by[e].length > 1 ? `<small>${by[e].length}</small>` : ""}</button>`).join("")}</div>`;
+}
+async function chatReact(ctx, mid, e) { try { await ctx.post({ action: "react", mid, e }); } catch (err) { toast(err.message); } }
 const chatWho = (tg, ctx, nm) => { if (tg === SOC.tag) return "Toi"; if (!ctx.group) return favFirst(ctx.name); const x = (ctx.d.members || []).find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : nm || tg); };
 const chatSnip = m => m.text || (m.kind === "voice" ? "🎤 Note vocale" : m.kind === "poll" ? "📊 " + m.poll.q : m.kind === "place" ? "📍 " + m.place.name : m.kind === "dates" ? "📅 Dates proposées" : m.kind === "gift" ? "🎁 Cadeau" : m.kind === "idea" ? "💡 " + m.idea.title : m.kind === "offer" ? "🎁 Bon plan" : "");
 // Appui long : menu (répondre ; modifier / supprimer ses messages tant que personne ne les a lus).
@@ -426,6 +434,16 @@ function chatHold(f, ctx) {
   box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
   box.addEventListener("scroll", () => { stop(); if (!sw) el = null; }, true);
   box.addEventListener("contextmenu", e => { const m = e.target.closest(".dm-m[data-id]"); if (!m) return; e.preventDefault(); stop(); reset(); chatMsgMenu(f, ctx, m); });
+  let lastTap = { id: "", at: 0 };
+  box.addEventListener("click", e => {
+    const rx = e.target.closest("[data-rx]"); if (rx) { chatReact(ctx, rx.dataset.rx, rx.dataset.e); return; }
+    const mm = e.target.closest(".dm-m[data-id]");
+    if (mm && !e.target.closest("button, a")) {   // double toucher : ❤️ j'aime
+      const now = Date.now();
+      if (lastTap.id === mm.dataset.id && now - lastTap.at < 350) { lastTap = { id: "", at: 0 }; const m = ctx.d.msgs.find(x => x.id === mm.dataset.id); if (m && (m.reacts || {})[SOC.tag] !== "❤️") { mm.classList.add("liked"); setTimeout(() => mm.classList.remove("liked"), 700); chatReact(ctx, mm.dataset.id, "❤️"); } return; }
+      lastTap = { id: mm.dataset.id, at: now };
+    }
+  });
   box.addEventListener("click", e => { const q = e.target.closest("[data-qto]"); if (!q) return; const o = box.querySelector(`.dm-m[data-id="${q.dataset.qto}"]`); if (!o) { toast("Message trop ancien ou supprimé"); return; } o.scrollIntoView({ block: "center", behavior: "smooth" }); o.classList.add("flash"); setTimeout(() => o.classList.remove("flash"), 1400); });
 }
 function chatMsgMenu(f, ctx, el) {
@@ -434,12 +452,14 @@ function chatMsgMenu(f, ctx, el) {
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
   f.querySelectorAll(".dm-pop").forEach(x => x.remove());
   const pop = document.createElement("div"); pop.className = "dm-pop" + (mine ? "" : " left");
-  pop.innerHTML = `<button type="button" data-mm="re">↩️ Répondre</button>${fresh && !m.kind ? `<button type="button" data-mm="edit">✏️ Modifier</button>` : ""}${fresh ? `<button type="button" data-mm="del" class="bad">🗑️ Supprimer</button>` : ""}${mine ? `<small>${fresh ? `Modifiable tant que ${ctx.group ? "personne ne l'a lu" : `${esc(favFirst(ctx.name))} ne l'a pas lu`}` : "Déjà lu : plus modifiable"}</small>` : ""}`;
+  const myR = (m.reacts || {})[SOC.tag];
+  pop.innerHTML = `<div class="dm-rxrow">${CHAT_REACTS.map(e => `<button type="button" data-mre="${e}"${myR === e ? ' class="on"' : ""}>${e}</button>`).join("")}</div><button type="button" data-mm="re">↩️ Répondre</button>${fresh && !m.kind ? `<button type="button" data-mm="edit">✏️ Modifier</button>` : ""}${fresh ? `<button type="button" data-mm="del" class="bad">🗑️ Supprimer</button>` : ""}${mine ? `<small>${fresh ? `Modifiable tant que ${ctx.group ? "personne ne l'a lu" : `${esc(favFirst(ctx.name))} ne l'a pas lu`}` : "Déjà lu : plus modifiable"}</small>` : ""}`;
   el.classList.add("held"); el.appendChild(pop); setTimeout(() => pop.scrollIntoView({ block: "nearest", behavior: "smooth" }), 20);
   const close = () => { pop.remove(); el.classList.remove("held"); document.removeEventListener("pointerdown", out, true); };
   const out = e => { if (!pop.contains(e.target)) close(); };
   setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
   pop.querySelector("[data-mm=re]").onclick = () => { close(); chatReplyStart(f, ctx, m.id); };
+  pop.querySelectorAll("[data-mre]").forEach(x => x.onclick = () => { close(); chatReact(ctx, m.id, x.dataset.mre); });
   const dl = pop.querySelector("[data-mm=del]"); if (dl) dl.onclick = async () => { close(); try { await ctx.post({ action: "delete", mid: m.id }); toast("Message supprimé"); } catch (e) { toast(e.message); } };
   const ed = pop.querySelector("[data-mm=edit]"); if (ed) ed.onclick = () => { close(); chatEditStart(f, ctx, m); };
 }

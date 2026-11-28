@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "182";
+const APP_VERSION = "183";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -650,7 +650,9 @@ document.addEventListener("visibilitychange", async () => {
     const v = await store.remoteVersion();
     if (v && version && v !== version) {
       const r = await store.load();
-      if (!dirty && !saving) { applyData(r.data); version = r.version; setBase(r.data); applyRecurring(); render(); toast("Données mises à jour depuis un autre appareil"); }
+      // Seulement si le contenu a vraiment changé (pas pour un simple changement technique du fichier)
+      const strip = d => { const o = { ...(d || {}) }; delete o.savedAt; return o; };
+      if (!dirty && !saving) { const changed = !jsonEq(strip(r.data), strip(snapshot())); version = r.version; setBase(r.data); if (changed) { applyData(r.data); applyRecurring(); render(); toast("Données mises à jour depuis un autre appareil"); } }
     }
   } catch (e) { if (e.code === "auth") showReconnect(); }
 });

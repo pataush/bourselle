@@ -184,29 +184,29 @@
       async load() {
         await ensureFolders();
         const query = `name='${DATA_FILE}' and '${folderId}' in parents and trashed=false`;
-        const r = await (await api(`${API}/files?q=${q(query)}&fields=files(id,modifiedTime,version)&orderBy=modifiedTime desc`)).json();
+        const r = await (await api(`${API}/files?q=${q(query)}&fields=files(id,modifiedTime,version,md5Checksum)&orderBy=modifiedTime desc`)).json();
         if (!r.files || !r.files.length) return { data: null, version: null };
         dataFileId = r.files[0].id;
         const data = await (await api(`${API}/files/${dataFileId}?alt=media`)).json();
-        return { data, version: r.files[0].version };
+        return { data, version: r.files[0].md5Checksum || r.files[0].version };   // l'empreinte du contenu : le numéro de version de Drive bouge aussi pour des changements invisibles
       },
       async save(data) {
         await ensureFolders();
         const json = new Blob([JSON.stringify(data)], { type: "application/json" });
         let r;
         if (dataFileId) {
-          r = await (await api(`${UPLOAD}/files/${dataFileId}?uploadType=media&fields=id,version`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: json })).json();
+          r = await (await api(`${UPLOAD}/files/${dataFileId}?uploadType=media&fields=id,version,md5Checksum`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: json })).json();
         } else {
           const m = multipart({ name: DATA_FILE, parents: [folderId], mimeType: "application/json" }, json, "application/json");
-          r = await (await api(`${UPLOAD}/files?uploadType=multipart&fields=id,version`, { method: "POST", headers: { "Content-Type": m.contentType }, body: m.body })).json();
+          r = await (await api(`${UPLOAD}/files?uploadType=multipart&fields=id,version,md5Checksum`, { method: "POST", headers: { "Content-Type": m.contentType }, body: m.body })).json();
           dataFileId = r.id;
         }
-        return r.version;
+        return r.md5Checksum || r.version;
       },
       async remoteVersion() {
         if (!dataFileId) return null;
-        const r = await (await api(`${API}/files/${dataFileId}?fields=version`)).json();
-        return r.version;
+        const r = await (await api(`${API}/files/${dataFileId}?fields=version,md5Checksum`)).json();
+        return r.md5Checksum || r.version;
       },
       async uploadFile(file, type) {
         await ensureFolders();

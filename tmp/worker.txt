@@ -454,6 +454,16 @@ function chatSpecial(b, from, name) {
 }
 const giftAmt = g => g.cur === "EUR" ? `${String(g.amount).replace(".", ",")} €` : `${g.amount} ${g.cur}`;
 const giftPing = g => [g.bday ? `🎁 Cadeau d'anniversaire : ${giftAmt(g)} envoyés sur ton compte !` : `🎁 ${giftAmt(g)} envoyés sur ton compte !`, g.bday ? `🎁 Birthday gift: ${giftAmt(g)} sent to your account!` : `🎁 ${giftAmt(g)} sent to your account!`];
+// Réactions : une par personne et par message (toucher la même la retire)
+const REACTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+function msgReact(msgs, b, tag) {
+  const m = msgs.find(x => x.id === b.mid && !x.del && x.from !== "sys"); if (!m) throw new HttpErr(404, "message introuvable");
+  const e = REACTS.includes(b.e) ? b.e : ""; m.reacts = m.reacts || {};
+  if (!e || m.reacts[tag] === e) delete m.reacts[tag]; else m.reacts[tag] = e;
+  if (!Object.keys(m.reacts).length) delete m.reacts;
+  return { m, e: m.reacts && m.reacts[tag] || "" };
+}
+const reactTxt = m => String(m.text || (m.kind === "voice" ? "ta note vocale" : "ton message")).slice(0, 60);
 // Réponse à un message précis : on garde un court rappel du message d'origine
 const reOf = (msgs, mid) => { const o = /^[a-z0-9]{10}$/.test(mid || "") && msgs.find(x => x.id === mid && !x.del && x.from !== "sys"); if (!o) return null;
   return { id: o.id, from: o.from, name: o.name || "", txt: String(o.text || (o.kind === "voice" ? "🎤 Note vocale" : o.kind === "poll" ? "📊 " + o.poll.q : o.kind === "place" ? "📍 " + o.place.name : o.kind === "dates" ? "📅 Dates proposées" : o.kind === "gift" ? "🎁 Cadeau" : o.kind === "idea" ? "💡 " + o.idea.title : o.kind === "offer" ? "🎁 Bon plan" : "")).slice(0, 90) }; };
@@ -639,6 +649,7 @@ async function dmApi(req, env, me, path, b, cors) {
   const myName = t.who[me.email].name || "@" + tag, a = String(b.action || "");
   if (a !== "delete" && !(await frAre(env, me.email, peer.email))) throw new HttpErr(403, "Vous n'êtes pas encore amis : envoie une demande d'ami pour discuter en privé");
   const ping = (fr, en) => notify(env, [peer.email], lang => ({ title: myName, body: lang === "en" ? en : fr, url: "./?dm=" + tag, tag: "dm-" + tag }));
+  if (a === "react") { const r = msgReact(t.msgs, b, tag); await kvP(env, k, t); if (r.e && r.m.from !== tag) ping(`${r.e} sur « ${reactTxt(r.m)} »`, `${r.e} on “${reactTxt(r.m)}”`); return out(); }
   if (a === "payinfo") return json({ pay: await payOf(env, peer.email) }, 200, cors);   // ses moyens de paiement, pour lui envoyer de l'argent (entre amis seulement)
   if (["vote", "pick", "choose", "answer", "close"].includes(a) && t.msgs.some(x => x.id === b.mid && ["place", "dates", "poll"].includes(x.kind))) {
     const txt = await chatSpecialAct(env, t.msgs, b, tag, myName, [me.email, peer.email]); await kvP(env, k, t); if (txt) ping(txt, txt); return out();
@@ -717,6 +728,12 @@ async function gcApi(req, env, me, path, b, cors) {
   if (req.method === "GET") { const last = g.msgs.length ? g.msgs[g.msgs.length - 1].at : 0; g.read = g.read || {}; if (last > (g.read[me.email] || 0)) { g.read[me.email] = Date.now(); await save(); } return out(); }
   const a = String(b.action || ""), mn = g.members[me.email].name;
   const memberEmails = () => Object.keys(g.members);
+  if (a === "react") {
+    const r = msgReact(g.msgs, b, tag); await save();
+    const au = Object.entries(g.members).find(([, x]) => x.tag === r.m.from);
+    if (r.e && au && au[0] !== me.email) notify(env, [au[0]], lang => ({ title: g.title || mn, body: lang === "en" ? `${mn} ${r.e} “${reactTxt(r.m)}”` : `${mn} ${r.e} « ${reactTxt(r.m)} »`, url: "./?gc=" + g.id, tag: "gc-" + g.id }));
+    return out();
+  }
   if (["vote", "pick", "choose", "answer", "close"].includes(a) && g.msgs.some(x => x.id === b.mid && ["place", "dates", "poll"].includes(x.kind))) {
     const txt = await chatSpecialAct(env, g.msgs, { ...b, url: "./?gc=" + g.id }, tag, mn, memberEmails()); if (b.action === "choose" && txt) sys(g, txt); await save(); if (txt) notifyAll(g, txt, txt); return out();
   }

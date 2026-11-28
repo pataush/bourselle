@@ -51,6 +51,12 @@ function vnBind(box) {
   vnPaint();
 }
 // ---------- Enregistrer ----------
+function vnRelease() { clearTimeout(VN.idle); clearInterval(VN.watch); if (VN.stream) VN.stream.getTracks().forEach(t => t.stop()); VN.stream = null; }
+function vnKeep() {
+  clearTimeout(VN.idle); VN.idle = setTimeout(vnRelease, 120000);
+  clearInterval(VN.watch); VN.watch = setInterval(() => { if (!document.querySelector("#sheet2Root.open .dm-sheet") || document.hidden) vnRelease(); }, 1500);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && VN.stream && !VN.rec) vnRelease(); });
 function vnMicInit(f, post, ctx) {
   const mic = f.querySelector("#dmMic"); if (!mic) return;
   if (!vnOK()) { mic.hidden = true; return; }
@@ -58,9 +64,14 @@ function vnMicInit(f, post, ctx) {
 }
 async function vnRecord(f, post, ctx) {
   const sheet = f.querySelector(".dm-sheet"), inp = sheet && sheet.querySelector(".dm-in"); if (!inp || sheet.querySelector(".vn-rec")) return;
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { toast(e && e.name === "NotAllowedError" ? "Autorise le micro pour Bourselle dans les réglages du téléphone" : "Micro indisponible sur cet appareil"); return; }
+  // Le micro accordé reste ouvert tant que la discussion est ouverte (2 min au plus sans note) : pas de nouvelle demande à chaque note
+  clearTimeout(VN.idle);
+  let stream = VN.stream && VN.stream.getAudioTracks().some(t => t.readyState === "live") ? VN.stream : null;
+  if (!stream) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { toast(e && e.name === "NotAllowedError" ? "Autorise le micro pour Bourselle dans les réglages du téléphone" : "Micro indisponible sur cet appareil"); return; }
+    VN.stream = stream;
+  }
   const type = ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || "";
   let rec; try { rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 }); } catch (e) { rec = new MediaRecorder(stream); }
   const parts = [], t0 = Date.now(); let tick, sendIt = false, done = false;
@@ -68,7 +79,7 @@ async function vnRecord(f, post, ctx) {
   bar.innerHTML = `<button type="button" class="btn vn-x" aria-label="Annuler">✕</button><span class="vn-dot"></span><b class="vn-c">0:00</b><small class="hint">/ 2:00 · s'efface 24 h après l'envoi</small><button type="button" class="btn primary vn-go" aria-label="Envoyer la note vocale">➤</button>`;
   inp.hidden = true; inp.before(bar);
   const sec = () => Math.min(VN.max, (Date.now() - t0) / 1000);
-  const finish = () => { if (done) return; done = true; clearInterval(tick); try { if (rec.state !== "inactive") rec.stop(); } catch (e) {} stream.getTracks().forEach(t => t.stop()); };
+  const finish = () => { if (done) return; done = true; clearInterval(tick); try { if (rec.state !== "inactive") rec.stop(); } catch (e) {} vnKeep(); };
   const close = () => { bar.remove(); inp.hidden = false; VN.rec = null; };
   rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
   rec.onstop = async () => {

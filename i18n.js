@@ -481,7 +481,7 @@
     "Analyse": "Insights",
     "Opérations": "Transactions",
     "Profil": "Profile",
-    "Bonjour,": "Hello,",
+    "Bonjour,": "Hello,", "Bonsoir,": "Good evening,", "Bonjour !": "Hello!", "Bonsoir !": "Good evening!",
     "Dernières opérations": "Latest transactions",
     "Voir moins": "Show less",
     "Alertes": "Alerts",
