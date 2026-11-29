@@ -436,6 +436,11 @@ function chatSpecial(b, from, name) {
     if (opts.length < 2) throw new HttpErr(400, "propose au moins 2 réponses");
     return { id: rid(10), from, name, at: Date.now(), kind: "poll", poll: { q, opts, multi: !!b.poll.multi }, answers: {} };
   }
+  // La note partagée : qui a payé, combien, et la part de chacun (chacun coche « payé », celui qui a payé confirme)
+  if (b.bill && typeof b.bill === "object") {
+    const total = Math.round((num(b.bill.total) || 0) * 100) / 100; if (!(total > 0 && total < 1e6)) throw new HttpErr(400, "indique le montant de la note");
+    return { id: rid(10), from, name, at: Date.now(), kind: "bill", bill: { total, cur: /^[A-Z]{3}$/.test(b.bill.cur || "") ? b.bill.cur : "EUR", title: dmTxt(b.bill.title).slice(0, 60), payer: String(b.bill.payer || from).replace(/^@/, "").toLowerCase(), with: (Array.isArray(b.bill.with) ? b.bill.with : []).map(x => String(x).replace(/^@/, "").toLowerCase()).slice(0, 40), parts: {} } };
+  }
   // Cadeau : de l'argent envoyé directement (de banque à banque, hors Bourselle) ; ce message prévient la personne
   if (b.gift && typeof b.gift === "object") {
     const amount = Math.round((num(b.gift.amount) || 0) * 100) / 100; if (!(amount > 0 && amount <= 100000)) throw new HttpErr(400, "montant invalide");
@@ -467,6 +472,31 @@ const reactTxt = m => String(m.text || (m.kind === "voice" ? "ta note vocale" : 
 // Réponse à un message précis : on garde un court rappel du message d'origine
 const reOf = (msgs, mid) => { const o = /^[a-z0-9]{10}$/.test(mid || "") && msgs.find(x => x.id === mid && !x.del && x.from !== "sys"); if (!o) return null;
   return { id: o.id, from: o.from, name: o.name || "", txt: String(o.text || (o.kind === "voice" ? "🎤 Note vocale" : o.kind === "poll" ? "📊 " + o.poll.q : o.kind === "place" ? "📍 " + o.place.name : o.kind === "dates" ? "📅 Dates proposées" : o.kind === "gift" ? "🎁 Cadeau" : o.kind === "idea" ? "💡 " + o.idea.title : o.kind === "offer" ? "🎁 Bon plan" : "")).slice(0, 90) }; };
+// Les parts de la note entre les personnes de la discussion (parts égales, au centime près)
+function billBuild(m, people) {
+  const bl = m.bill, list = people.filter(p => !bl.with.length || bl.with.includes(p.tag) || p.tag === bl.payer);
+  if (!list.some(p => p.tag === bl.payer)) throw new HttpErr(400, "celui qui a payé doit faire partie de la discussion");
+  if (list.length < 2) throw new HttpErr(400, "il faut au moins deux personnes");
+  const cents = Math.round(bl.total * 100), base = Math.floor(cents / list.length); let rest = cents - base * list.length;
+  bl.payerName = firstName((list.find(p => p.tag === bl.payer) || {}).name);
+  for (const p of list) { const c = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--; bl.parts[p.tag] = { name: firstName(p.name), amt: c / 100, st: p.tag === bl.payer ? "ok" : "" }; }
+  delete bl.with; return m;
+}
+// Les gestes sur une note : « j'ai payé », « reçu », « relancer »
+async function billAct(env, msgs, b, tag) {
+  const m = msgs.find(x => x.id === b.mid && x.kind === "bill" && !x.del); if (!m) throw new HttpErr(404, "note introuvable");
+  const bl = m.bill, t = String(b.tag || tag).replace(/^@/, "").toLowerCase(), pt = bl.parts[t]; if (!pt) throw new HttpErr(404, "pas dans cette note");
+  if (b.action === "billpaid") { if (t !== tag || t === bl.payer) throw new HttpErr(403, "action impossible"); pt.st = pt.st === "ok" ? "ok" : "paid"; pt.at = Date.now(); return { m, ping: { to: bl.payer, fr: `💸 ${pt.name} dit avoir payé sa part (${fmtMoney(pt.amt, bl.cur, "fr")}) : confirme quand tu l'as reçue`, en: `💸 ${pt.name} says they paid their share` } }; }
+  if (tag !== bl.payer) throw new HttpErr(403, "seul celui qui a payé la note peut faire ça");
+  if (b.action === "billok") { pt.st = pt.st === "ok" && t !== bl.payer ? "" : "ok"; return { m, ping: pt.st === "ok" && t !== tag ? { to: t, fr: `✓ ${bl.payerName} a bien reçu ta part`, en: `✓ ${bl.payerName} received your share` } : null }; }
+  if (b.action === "billremind") {
+    if (pt.st === "ok") throw new HttpErr(400, "déjà réglé");
+    const rk = "blr:" + m.id + ":" + t; if (await env.CODES.get(rk)) throw new HttpErr(429, "déjà relancé il y a peu");
+    await env.CODES.put(rk, "1", { expirationTtl: 6 * 3600 });
+    return { m, ping: { to: t, fr: `🧾 Petit rappel : ta part de la note, ${fmtMoney(pt.amt, bl.cur, "fr")} pour ${bl.payerName}`, en: `🧾 Reminder: your share of the bill, ${fmtMoney(pt.amt, bl.cur, "en")} for ${bl.payerName}` } };
+  }
+  throw new HttpErr(400, "action inconnue");
+}
 async function msgFix(env, msgs, b, tag, readAt) {
   const m = msgs.find(x => x.id === b.mid && x.from === tag && !x.del); if (!m) throw new HttpErr(404, "message introuvable");
   if (m.at <= readAt) throw new HttpErr(409, "Déjà lu : tu ne peux plus le modifier ni le supprimer");
@@ -650,7 +680,8 @@ async function dmApi(req, env, me, path, b, cors) {
   if (a !== "delete" && !(await frAre(env, me.email, peer.email))) throw new HttpErr(403, "Vous n'êtes pas encore amis : envoie une demande d'ami pour discuter en privé");
   const ping = (fr, en) => notify(env, [peer.email], lang => ({ title: myName, body: lang === "en" ? en : fr, url: "./?dm=" + tag, tag: "dm-" + tag }));
   if (a === "react") { const r = msgReact(t.msgs, b, tag); await kvP(env, k, t); if (r.e && r.m.from !== tag) ping(`${r.e} sur « ${reactTxt(r.m)} »`, `${r.e} on “${reactTxt(r.m)}”`); return out(); }
-  if (a === "payinfo") return json({ pay: await payOf(env, peer.email) }, 200, cors);   // ses moyens de paiement, pour lui envoyer de l'argent (entre amis seulement)
+  if (a === "payinfo") return json({ pay: await payOf(env, peer.email) }, 200, cors);
+  if (["billpaid", "billok", "billremind"].includes(a)) { const r = await billAct(env, t.msgs, b, tag); await kvP(env, k, t); if (r.ping && r.ping.to === peer.tag) ping(r.ping.fr, r.ping.en); return out(); }   // ses moyens de paiement, pour lui envoyer de l'argent (entre amis seulement)
   if (["vote", "pick", "choose", "answer", "close"].includes(a) && t.msgs.some(x => x.id === b.mid && ["place", "dates", "poll"].includes(x.kind))) {
     const txt = await chatSpecialAct(env, t.msgs, b, tag, myName, [me.email, peer.email]); await kvP(env, k, t); if (txt) ping(txt, txt); return out();
   }
@@ -668,6 +699,7 @@ async function dmApi(req, env, me, path, b, cors) {
   if (a === "delete" || a === "edit") { await msgFix(env, t.msgs, b, tag, Number((t.read || {})[peer.email]) || 0); await kvP(env, k, t); return out(); }
   // Nouveau message : texte, idée (titre, budget, date), ou lien vers une activité
   const sp = chatSpecial(b, tag, myName);
+  if (sp && sp.kind === "bill") billBuild(sp, [{ tag, name: myName }, { tag: peer.tag, name: peer.name || peer.tag }]);
   const m = sp || { id: rid(10), from: tag, at: Date.now() };
   if (sp) {}
   else if (b.idea) {
@@ -682,6 +714,7 @@ async function dmApi(req, env, me, path, b, cors) {
   await kvP(env, k, t); await dmTouch(env, me.email, peer.email); await dmTouch(env, peer.email, me.email);
   if (sp && sp.kind === "voice") { ping("🎤 Note vocale", "🎤 Voice note"); return out(); }
   if (sp && sp.kind === "gift") { ping(...giftPing(sp.gift)); return out(); }
+  if (sp && sp.kind === "bill") { ping(`🧾 ${myName} partage la note : ${fmtMoney(sp.bill.total, sp.bill.cur, "fr")}, ta part ${fmtMoney((sp.bill.parts[peer.tag] || {}).amt || 0, sp.bill.cur, "fr")}`, `🧾 ${myName} split the bill: your share ${fmtMoney((sp.bill.parts[peer.tag] || {}).amt || 0, sp.bill.cur, "en")}`); return out(); }
   if (sp) { ping(sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Quelles dates t'arrangent ?" : sp.kind === "poll" ? `📊 Sondage : ${sp.poll.q}` : "🎁 Un bon plan à partager", sp.kind === "place" ? `📍 ${sp.place.name}` : sp.kind === "dates" ? "📅 Which dates suit you?" : sp.kind === "poll" ? `📊 Poll: ${sp.poll.q}` : "🎁 A deal to share"); return out(); }
   ping(m.kind === "idea" ? `💡 On finance ensemble « ${m.idea.title} » ?` : m.kind === "act" ? `📅 ${m.text || "Nouvelle activité"}` : m.text.slice(0, 140), m.kind === "idea" ? `💡 Shall we fund “${m.idea.title}” together?` : m.kind === "act" ? `📅 ${m.text || "New activity"}` : m.text.slice(0, 140));
   return out();
@@ -753,7 +786,18 @@ async function gcApi(req, env, me, path, b, cors) {
     return out();
   }
   if (a === "delete" || a === "edit") { await msgFix(env, g.msgs, b, tag, gcReadOthers(g, me.email)); await save(); return out(); }
+  if (a === "payinfo") { const t2 = String(b.tag || "").replace(/^@/, "").toLowerCase(), em = Object.entries(g.members).find(([, x]) => x.tag === t2); if (!em) throw new HttpErr(404, "pas dans la discussion"); return json({ pay: await payOf(env, em[0]) }, 200, cors); }
+  if (["billpaid", "billok", "billremind"].includes(a)) {
+    const r = await billAct(env, g.msgs, b, tag); await save();
+    if (r.ping) { const em = Object.entries(g.members).find(([, x]) => x.tag === r.ping.to); if (em && em[0] !== me.email) notify(env, [em[0]], lang => ({ title: g.title || mn, body: lang === "en" ? r.ping.en : r.ping.fr, url: "./?gc=" + g.id, tag: "gc-" + g.id })); }
+    return out();
+  }
   const sp = chatSpecial(b, tag, mn);
+  if (sp && sp.kind === "bill") {
+    billBuild(sp, Object.values(g.members)); g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g);
+    for (const [em, x] of Object.entries(g.members)) { const pt = sp.bill.parts[x.tag]; if (em === me.email || !pt) continue; notify(env, [em], lang => ({ title: g.title || mn, body: lang === "en" ? `🧾 ${mn} split the bill: your share ${fmtMoney(pt.amt, sp.bill.cur, "en")}` : `🧾 ${mn} partage la note : ta part ${fmtMoney(pt.amt, sp.bill.cur, "fr")}`, url: "./?gc=" + g.id, tag: "gc-" + g.id })); }
+    return out();
+  }
   if (sp && sp.kind === "gift") { g.msgs.push(sp); await save(); await touchAll(g); const [fr, en] = giftPing(sp.gift); notifyAll(g, `${mn} : ${fr}`, `${mn}: ${en}`); return out(); }
   if (sp && sp.kind === "voice") { const re = reOf(g.msgs, b.replyTo); if (re) sp.re = re; await vnStore(env, sp, "gc:" + g.id); g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, `${mn} : 🎤 Note vocale`, `${mn}: 🎤 Voice note`); return out(); }
   if (sp) { g.msgs.push(sp); g.read = g.read || {}; g.read[me.email] = Date.now(); await save(); await touchAll(g); notifyAll(g, sp.kind === "place" ? `${mn} propose 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn} : 📅 quelles dates vous arrangent ?` : sp.kind === "poll" ? `${mn} : 📊 ${sp.poll.q}` : `${mn} partage un bon plan`, sp.kind === "place" ? `${mn} suggests 📍 ${sp.place.name}` : sp.kind === "dates" ? `${mn}: 📅 which dates suit you?` : sp.kind === "poll" ? `${mn}: 📊 ${sp.poll.q}` : `${mn} shared a deal`); return out(); }
@@ -802,7 +846,7 @@ async function guestChat(req, env, url, cors) {
     if (offer && g.sq && offer.squads && offer.squads[g.sq]) { const q = offer.squads[g.sq]; sqV = { n: q.n, in: sqIn(q), deadline: q.deadline, reached: sqIn(q) >= q.n }; }
     return json({ chat: { title: g.title || "", members: Object.values(g.members).map(x => x.name), guests: Object.values(g.guests).filter(x => !x.claimed).map(x => x.name),
       rsvp: Object.entries(g.rsvp || {}).filter(([, v]) => v === "yes").map(([k]) => names[k] || "?"), myRsvp: who ? (g.rsvp || {})[who] || "" : "",
-      msgs: g.msgs.slice(-100).map(x => ({ ...x, ...(x.kind === "gift" ? { kind: "", text: "🎁 " + giftAmt(x.gift) + (x.gift.text ? " · " + x.gift.text : "") } : {}), ...(x.kind === "voice" ? { kind: "", voice: null, text: "🎤 Note vocale (à écouter dans l'appli Bourselle)" } : {}), mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
+      msgs: g.msgs.slice(-100).map(x => ({ ...x, ...(x.kind === "bill" ? { kind: "", bill: null, text: `🧾 Note partagée : ${fmtMoney(x.bill.total, x.bill.cur, "fr")} payés par ${x.bill.payerName}` } : {}), ...(x.kind === "gift" ? { kind: "", text: "🎁 " + giftAmt(x.gift) + (x.gift.text ? " · " + x.gift.text : "") } : {}), ...(x.kind === "voice" ? { kind: "", voice: null, text: "🎤 Note vocale (à écouter dans l'appli Bourselle)" } : {}), mine: x.from === who, fromName: x.from === "sys" ? "" : names[x.from] || x.name || "" })) },
       me: me ? { gid, name: me.name } : null, when, offer: offer && !offer.deleted ? { id: offer.id, partner: offer.partner, title: offer.title, emoji: offer.emoji, city: offer.city || "", code: sqV && sqV.reached ? ((offer.tiers || []).slice().sort((a, b) => b.n - a.n).find(t => sqV.in >= t.n) || {}).code || offer.code || "" : offer.kind === "promo" ? offer.code || "" : "" } : null, squad: sqV, act: actV }, 200, cors);
   };
   if (req.method === "GET") return view();
@@ -1401,7 +1445,7 @@ const sqIn = sq => Object.values(sq.members).filter(m => m.st === "in").length;
 const sqTier = (o, sq) => (o.tiers || []).slice().sort((a, b) => b.n - a.n).find(t => sqIn(sq) >= t.n) || null;
 function sqView(o, sq, email) {
   const n = sqIn(sq), reached = n >= sq.n, expired = !reached && Date.now() > sq.deadline, me = sq.members[email] || {};
-  return { sid: sq.sid, n: sq.n, in: n, reached, expired, deadline: sq.deadline, owner: sq.owner === email, ownerName: (sq.members[sq.owner] || {}).name || "", st: me.st || "", gc: sq.gc || "", booked: sq.booked || "",
+  return { sid: sq.sid, lk: me.st === "in" ? sq.lk : "", n: sq.n, in: n, reached, expired, deadline: sq.deadline, owner: sq.owner === email, ownerName: (sq.members[sq.owner] || {}).name || "", st: me.st || "", gc: sq.gc || "", booked: sq.booked || "",
     members: Object.values(sq.members).map(m => ({ tag: m.tag, name: m.name, st: m.st })) };
 }
 function offerView(o, email, admin) {
@@ -1417,7 +1461,7 @@ function offerView(o, email, admin) {
     if (v.squad.reached && sq.members[email].st === "in") { const ti = sqTier(o, sq); if (ti) { v.code = ti.code || o.code || v.code || ""; v.unlocked = { n: ti.n, pct: ti.pct, label: ti.label || "" }; } }
     break;
   }
-  if (admin) { v.clicks = o.clicks || 0; v.views = o.views || 0; v.code = o.code || ""; v.tiers = o.tiers || []; v.mlink = o.mkey ? o.id + "." + o.mkey : ""; v.wk = o.wk || {}; v.squads = Object.keys(o.squads || {}).length; v.contact = o.contact || ""; v.groupDays = o.groupDays || 7; }
+  if (admin) { v.clicks = o.clicks || 0; v.views = o.views || 0; v.code = o.code || ""; v.tiers = o.tiers || []; v.mlink = o.mkey ? o.id + "." + o.mkey : ""; v.wk = o.wk || {}; v.squads = Object.keys(o.squads || {}).length; v.contact = o.contact || ""; v.groupDays = o.groupDays || 7; v.vals = (o.vals || []).length; }
   return v;
 }
 // Les champs d'une offre (formulaire Bourselle, ou brouillon saisi par la marque)
@@ -1483,6 +1527,7 @@ async function offersApi(req, env, url, cors) {
     const out = [];
     for (const id of ids.slice(0, 100)) {
       const o = await kvJ(env, "offer:" + id); if (!o || o.deleted || (!admin && !live(o))) continue;
+      if (Object.values(o.squads || {}).some(q => !q.lk)) { for (const q of Object.values(o.squads)) if (!q.lk) q.lk = rid(8); await saveO(o); }   // groupes d'avant le lien partagé
       if (o.reward && !admin && myInv < 3) continue;   // bon plan exclusif : débloqué quand 3 amis invités ont rejoint l'appli
       if (o.lvl && !admin && lvl < o.lvl) continue;   // récompense de badges : visible quand le palier est terminé (palier calculé sur l'appareil)
       const v = offerView(o, me && me.email, admin);
@@ -1517,6 +1562,15 @@ async function offersApi(req, env, url, cors) {
   if (mm) {
     const o = await kvJ(env, "offer:" + mm[1]); if (!o || o.deleted || o.mkey !== mm[2]) throw new HttpErr(404, "lien commerçant invalide");
     const bk = await listOf(env, "obk:" + o.id);
+    if (!o.vpin) { o.vpin = String(100000 + Math.floor(Math.random() * 900000)); await kvP(env, "offer:" + o.id, o); }
+    if (req.method === "POST" && b.action === "validate") { const r = await passValidate(env, String(b.code || "").replace(/\D/g, ""), o.vpin, o.id); return json({ validated: r }, 200, cors); }
+    if (req.method === "POST" && b.action === "edit") {   // le commerçant ajuste son offre : textes, paliers, en pause ou non
+      if (b.title != null) { const t = dmTxt(b.title).slice(0, 100); if (t) o.title = t; }
+      if (b.desc != null) o.desc = dmTxt(b.desc).slice(0, 800);
+      if (Array.isArray(b.tiers) && o.kind === "group") { const ti = b.tiers.slice(0, 6).map(t => ({ n: Math.max(2, Math.min(10000, parseInt(t.n, 10) || 0)), pct: Math.max(0, Math.min(90, num(t.pct) || 0)), code: offerCode(t.code), label: dmTxt(t.label).slice(0, 60) })).filter(t => t.n >= 2 && t.pct > 0); if (ti.length) o.tiers = ti; }
+      if (b.status === "on" || b.status === "off") o.status = b.status;
+      o.updated = Date.now(); await kvP(env, "offer:" + o.id, o); return json({ ok: true }, 200, cors);
+    }
     if (req.method === "POST") {
       const x = bk.find(y => y.id === b.bid); if (!x) throw new HttpErr(404, "réservation introuvable");
       if (!["ok", "no"].includes(b.action)) throw new HttpErr(400, "action inconnue");
@@ -1526,7 +1580,8 @@ async function offersApi(req, env, url, cors) {
     }
     const weeks = Object.keys(o.wk || {}).sort().slice(-8).map(w => ({ w, ...o.wk[w] }));
     const revs = Object.values(o.reviews || {}).sort((a, b) => b.at - a.at);
-    return json({ offer: { partner: o.partner, emoji: o.emoji, title: o.title, slots: o.slots || [], city: o.city || "", book: !!o.book, kind: o.kind },
+    return json({ offer: { partner: o.partner, emoji: o.emoji, title: o.title, desc: o.desc || "", status: o.status, tiers: (o.tiers || []).map(t => ({ n: t.n, pct: t.pct })), slots: o.slots || [], city: o.city || "", book: !!o.book, kind: o.kind },
+      pin: o.vpin, vals: (o.vals || []).slice(0, 30), valTotal: { n: (o.vals || []).length, people: (o.vals || []).reduce((s2, x) => s2 + (x.n || 1), 0), month: (o.vals || []).filter(x => x.at > Date.now() - 30 * 864e5).reduce((s2, x) => s2 + (x.n || 1), 0) },
       stats: { weeks, total: { v: o.views || 0, c: o.clicks || 0, j: Object.keys(o.joins || {}).length, b: bk.filter(x => x.st !== "cancel").length }, rating: revs.length ? Math.round(revs.reduce((s, r) => s + r.stars, 0) / revs.length * 10) / 10 : 0, reviews: revs.slice(0, 10).map(r => ({ name: r.name, stars: r.stars, text: r.text, at: r.at })) },
       bookings: bk.filter(x => x.date >= today || x.st === "pending").map(x => ({ id: x.id, name: x.name, date: x.date, time: x.time, people: x.people, note: x.note, st: x.st, msg: x.msg || "", at: x.at, group: !!x.sq })) }, 200, cors);
   }
@@ -1536,6 +1591,8 @@ async function offersApi(req, env, url, cors) {
   if (a === "click") { o.clicks = (o.clicks || 0) + 1; offBump(o, "c"); await saveO(o); return json({ url: o.url }, 200, cors); }
   if (a === "view") { o.views = (o.views || 0) + 1; offBump(o, "v"); await saveO(o); return json({ ok: true }, 200, cors); }
   if (!me) throw new HttpErr(401, "connecte-toi pour rejoindre l'offre de groupe");
+  // Arrivé par le lien d'un proche : on note qui l'a fait venir (les points ne comptent qu'à la vraie visite, validée par le commerçant)
+  if (b.ref) await refNote(env, me.email, b.ref, o.id);
   const tag = await myTag(env, me), myName = String(b.name || me.name || (tag ? "@" + tag : "Moi")).slice(0, 40);
   const out = () => json({ offer: offerView(o, me.email) }, 200, cors);
   // Un avis après la visite (une note de 1 à 5, un petit mot), visible par les autres
@@ -1563,6 +1620,17 @@ async function offersApi(req, env, url, cors) {
     await saveO(o);
     return json({ mybk: bk.filter(y => y.email === me.email).map(bkPub), offer: offerView(o, me.email) }, 200, cors);
   }
+  if (a === "ref") return out();
+  // Le pass à montrer au commerçant : QR code + code à 6 chiffres (offre en magasin, ou groupe complet)
+  if (a === "pass") {
+    if (o.online) throw new HttpErr(400, "ce bon plan s'utilise en ligne, avec le code promo");
+    let sq = null;
+    if (o.kind === "group") {
+      sq = Object.values(o.squads || {}).find(q => q.members[me.email] && q.members[me.email].st === "in");
+      if (!sq || sqIn(sq) < sq.n) throw new HttpErr(409, "le pass s'ouvre quand le groupe est complet");
+    }
+    return json({ pass: await passGet(env, o, sq, me, myName) }, 200, cors);
+  }
   if (o.kind !== "group") throw new HttpErr(400, "pas une offre de groupe");
   o.joins = o.joins || {};
   const join = () => { if (o.joins[me.email]) return; const before = offerTier(o).cur; o.joins[me.email] = Date.now(); offBump(o, "j"); const after = offerTier(o).cur;
@@ -1588,7 +1656,7 @@ async function offersApi(req, env, url, cors) {
     const ns = (o.tiers || []).map(t => t.n), n = ns.includes(parseInt(b.n, 10)) ? parseInt(b.n, 10) : Math.min(...ns);
     const days = Math.max(1, Math.min(60, parseInt(b.days, 10) || o.groupDays || 7));
     let deadline = Date.now() + days * 864e5; if (o.until) deadline = Math.min(deadline, Date.parse(o.until + "T23:59:59Z"));
-    const sq = { sid: rid(10), owner: me.email, n, deadline, members: { [me.email]: { tag, name: myName, st: "in", at: Date.now() } }, created: Date.now(), booked: "" };
+    const sq = { sid: rid(10), lk: rid(8), owner: me.email, n, deadline, members: { [me.email]: { tag, name: myName, st: "in", at: Date.now() } }, created: Date.now(), booked: "" };
     // La discussion de groupe des partants, pour s'organiser
     const g = { id: rid(12), title: `${o.emoji} ${o.partner} · ${o.title}`.slice(0, 60), members: { [me.email]: { tag, name: myName, at: Date.now() } }, msgs: [], read: { [me.email]: Date.now() }, created: Date.now(), offer: o.id, sq: "" };
     g.msgs.push({ id: rid(10), from: "sys", at: Date.now(), text: `${myName} lance le groupe pour « ${o.title} » : il faut ${n} partants avant le ${fdFr(iso(new Date(deadline)))}.` });
@@ -1597,9 +1665,17 @@ async function offersApi(req, env, url, cors) {
     await invitePeople(sq, b.tags); join(); await saveO(o); return out();
   }
   const sq = b.sid ? o.squads[b.sid] : mySq; if (!sq) throw new HttpErr(404, "groupe introuvable");
+  // Rejoindre le groupe depuis le lien partagé (WhatsApp, SMS…) : la clé du lien suffit
+  if (a === "sqjoin") {
+    if (!sq.lk || b.lk !== sq.lk) throw new HttpErr(403, "lien de groupe invalide");
+    if (Date.now() > sq.deadline && sqIn(sq) < sq.n) throw new HttpErr(409, "la date limite est passée");
+    if (mySq && mySq.sid !== sq.sid) throw new HttpErr(409, "tu fais déjà partie d'un autre groupe pour cette offre");
+    if (!sq.members[me.email]) sq.members[me.email] = { tag, name: myName, st: "inv", at: Date.now() };
+    b.action = "sqaccept";
+  }
   const mine = sq.members[me.email];
   if (a === "sqinvite") { if (!mine || mine.st !== "in") throw new HttpErr(403, "rejoins d'abord le groupe"); const n = await invitePeople(sq, b.tags); await saveO(o); return json({ invited: n, offer: offerView(o, me.email) }, 200, cors); }
-  if (a === "sqaccept") {
+  if (a === "sqaccept" || a === "sqjoin") {
     if (!mine) throw new HttpErr(403, "tu n'es pas invité dans ce groupe"); if (Date.now() > sq.deadline && sqIn(sq) < sq.n) throw new HttpErr(409, "la date limite est passée");
     const was = sqIn(sq) >= sq.n; mine.st = "in"; mine.name = myName; join();
     if (sq.gc) { const g = await kvJ(env, "gc:" + sq.gc); if (g) { g.members[me.email] = { tag, name: myName, at: Date.now() }; g.msgs.push({ id: rid(10), from: "sys", at: Date.now(), text: `${myName} est partant ✓ (${sqIn(sq)} sur ${sq.n})` }); await kvP(env, "gc:" + g.id, g); await dmTouch(env, me.email, "g:" + g.id); } }
@@ -1608,6 +1684,126 @@ async function offersApi(req, env, url, cors) {
   }
   if (a === "sqdecline" || a === "sqleave") { if (mine) mine.st = "no"; if (sq.owner === me.email && sqIn(sq) === 0) delete o.squads[sq.sid]; await saveO(o); return out(); }
   throw new HttpErr(400, "action inconnue");
+}
+// ---------- Bons plans entre proches : lien public, pass à valider, points ----------
+const firstName = n => String(n || "").replace(/^@/, "").split(/\s/)[0].slice(0, 24);
+// Qui a fait venir qui : noté une seule fois par personne, jamais soi-même
+async function refNote(env, email, ref, oid) {
+  const t = String(ref || "").replace(/^@/, "").toLowerCase(); if (!TAG_RE.test(t)) return;
+  if (await env.CODES.get("refp:" + email)) return;
+  const by = await env.CODES.get("tag:" + t); if (!by || by === email) return;
+  await kvP(env, "refp:" + email, { by, oid, at: Date.now() });
+}
+// Points : +10 quand un ami que tu as fait venir est vraiment allé chez le commerçant (pass validé). 10 par jour au plus.
+const PTS_REF = 10, PTS_DAY = 10;
+async function ptsAward(env, email, n, city, why) {
+  const day = iso(new Date()), dk = "ptsd:" + email + ":" + day, used = Number(await env.CODES.get(dk) || 0);
+  if (used >= PTS_DAY) return false;
+  await env.CODES.put(dk, String(used + 1), { expirationTtl: 2 * 86400 });
+  const ym = day.slice(0, 7), p = (await kvJ(env, "pts:" + email)) || { t: 0, m: {} };
+  p.t += n; p.m[ym] = (p.m[ym] || 0) + n; for (const k of Object.keys(p.m).sort().slice(0, -3)) delete p.m[k];
+  if (city) p.city = city; await kvP(env, "pts:" + email, p);
+  const ck = city ? cityKey(city) : "";
+  for (const k of ["lb:" + ym + ":all", ...(ck ? ["lb:" + ym + ":" + ck] : [])]) {
+    const lb = (await kvJ(env, k)) || {}; lb[email] = (lb[email] || 0) + n;
+    const top = Object.entries(lb).sort((a2, b2) => b2[1] - a2[1]).slice(0, 200); await kvP(env, k, Object.fromEntries(top));
+  }
+  notify(env, [email], lang => ({ title: "🏅 +" + n + " points", body: lang === "en" ? why.en : why.fr, url: "./?points=1", tag: "pts" }));
+  return true;
+}
+// Le pass d'une personne (ou de son groupe) : un code à 6 chiffres, valable 3 jours, utilisable une fois
+async function passGet(env, o, sq, me, myName) {
+  const key = "vpk:" + o.id + ":" + (sq ? "s" + sq.sid : me.email);
+  let code = await env.CODES.get(key), p = code ? await kvJ(env, "vp:" + code) : null;
+  if (!p || (p.used && Date.now() - p.used > 12 * 3600e3)) {
+    for (let i = 0; i < 6; i++) { code = String(100000 + Math.floor(Math.random() * 900000)); if (!(await env.CODES.get("vp:" + code))) break; }
+    const ti = sq ? sqTier(o, sq) : null, members = sq ? Object.entries(sq.members).filter(([, x]) => x.st === "in").map(([e, x]) => ({ e, name: firstName(x.name) })) : [{ e: me.email, name: firstName(myName) }];
+    p = { code, oid: o.id, sid: sq ? sq.sid : "", gc: sq ? sq.gc || "" : "", n: members.length, members, owner: sq ? firstName((sq.members[sq.owner] || {}).name) : firstName(myName),
+      pct: ti ? ti.pct : 0, label: ti ? ti.label || "" : "", promo: o.code || "", until: Date.now() + 3 * 864e5, at: Date.now(), used: 0 };
+    await kvP(env, "vp:" + code, p, { expirationTtl: 4 * 86400 }); await env.CODES.put(key, code, { expirationTtl: 4 * 86400 });
+  }
+  return { code: p.code, n: p.n, pct: p.pct, label: p.label, until: p.until, used: p.used };
+}
+// Validation chez le commerçant (son code secret, ou depuis son espace) : une seule fois, compte une vraie visite
+async function passValidate(env, code, pin, oidCheck) {
+  if (!/^\d{6}$/.test(code)) throw new HttpErr(400, "code à 6 chiffres attendu");
+  const p = await kvJ(env, "vp:" + code); if (!p) throw new HttpErr(404, "code inconnu ou expiré");
+  const o = await kvJ(env, "offer:" + p.oid); if (!o || o.deleted) throw new HttpErr(404, "offre introuvable");
+  if (oidCheck && oidCheck !== o.id) throw new HttpErr(404, "ce code est pour une autre offre");
+  if (!o.vpin || String(pin || "") !== o.vpin) {
+    const fk = "vpf:" + code, f = Number(await env.CODES.get(fk) || 0); if (f >= 5) throw new HttpErr(429, "trop d'essais : réessaie dans une heure");
+    await env.CODES.put(fk, String(f + 1), { expirationTtl: 3600 }); throw new HttpErr(403, "code du commerce incorrect");
+  }
+  if (p.used) throw new HttpErr(409, "déjà validé le " + new Date(p.used).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }));
+  if (Date.now() > p.until) throw new HttpErr(410, "ce pass a expiré");
+  p.used = Date.now(); await kvP(env, "vp:" + code, p, { expirationTtl: 4 * 86400 });
+  o.vals = [{ at: p.used, n: p.n, pct: p.pct, name: p.owner, group: !!p.sid }, ...(o.vals || [])].slice(0, 500); offBump(o, "val"); offBump(o, "ppl", p.n);
+  await kvP(env, "offer:" + o.id, o);
+  const emails = p.members.map(x => x.e);
+  notify(env, emails, lang => ({ title: `${o.emoji} ${o.partner}`, body: lang === "en" ? `✓ Validated${p.pct ? ` : -${p.pct}%` : ""}. Enjoy! Split the bill in the group chat 🧾` : `✓ Validé${p.pct ? ` : -${p.pct} %` : ""}. Bonne sortie ! Partagez la note dans la discussion 🧾`, url: p.gc ? "./?gc=" + p.gc : "./?offre=" + o.id, tag: "vp-" + code }));
+  if (p.gc) { const g = await kvJ(env, "gc:" + p.gc); if (g) { g.msgs.push({ id: rid(10), from: "sys", at: Date.now(), text: `✅ Validé chez ${o.partner}${p.pct ? ` (-${p.pct} %)` : ""}. Qui a payé ? Partagez la note avec 🧾.`, billAsk: 1 }); await kvP(env, "gc:" + g.id, g); } }
+  // Points : chaque personne du pass venue grâce au lien d'un proche lui rapporte des points (une seule fois)
+  for (const x of p.members) {
+    const r = await kvJ(env, "refp:" + x.e); if (!r || r.done || r.by === x.e) continue;
+    r.done = Date.now(); await kvP(env, "refp:" + x.e, r);
+    await ptsAward(env, r.by, PTS_REF, o.city || "", { fr: `${x.name} est venu chez ${o.partner} grâce à toi`, en: `${x.name} went to ${o.partner} thanks to you` });
+  }
+  return { n: p.n, pct: p.pct, label: p.label, partner: o.partner, owner: p.owner };
+}
+async function bpApi(req, env, url, cors) {
+  const path = url.pathname, app = env.APP_URL || "https://pataush.github.io/bourselle/", e = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  let b = {}; if (req.method === "POST") { try { b = await req.json(); } catch (er) {} }
+  // /b/<offre>[.<groupe>.<clé>]?r=<tag> : l'aperçu WhatsApp / SMS, puis la page publique du bon plan
+  const bm = /^\/b\/([a-z0-9]{10})(?:\.([a-z0-9]{10})\.([a-z0-9]{8}))?$/.exec(path);
+  if (bm) {
+    const o = await kvJ(env, "offer:" + bm[1]); const r = (url.searchParams.get("r") || "").replace(/[^a-z0-9_-]/g, "").slice(0, 24);
+    const target = app + "g.html#o=" + bm[1] + (bm[2] ? "&s=" + bm[2] + "." + bm[3] : "") + (r ? "&r=" + r : "");
+    let title = "Un bon plan à partager sur Bourselle", desc = "Les bons plans, c'est meilleur entre proches.";
+    if (o && !o.deleted) {
+      const sq = bm[2] && o.squads && o.squads[bm[2]] && o.squads[bm[2]].lk === bm[3] ? o.squads[bm[2]] : null;
+      const by = r ? firstName((sq && Object.values(sq.members).find(x => x.tag === r) || {}).name || "") || "" : "";
+      const best = (o.tiers || []).reduce((m2, t) => Math.max(m2, t.pct), 0);
+      title = `${by ? by + " t'invite : " : ""}${o.emoji || "🎁"} ${o.partner} · ${o.title}`.slice(0, 120);
+      desc = [sq ? `${sqIn(sq)} partant${sqIn(sq) > 1 ? "s" : ""} sur ${sq.n}` : "", best ? `jusqu'à -${best} % en groupe` : "", o.city ? "📍 " + o.city : "", "Réponds en un toucher."].filter(Boolean).join(" · ");
+    }
+    return new Response(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${e(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(desc)}"><meta property="og:image" content="${e(app)}icons/og-invite.png"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0;url=${e(target)}"></head><body><script>location.replace(${JSON.stringify(target)})</script><a href="${e(target)}">Voir le bon plan</a></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+  // Ce que voit la personne qui reçoit le lien, sans compte
+  const om = /^\/b\/pub\/([a-z0-9]{10})$/.exec(path);
+  if (om && req.method === "GET") {
+    const o = await kvJ(env, "offer:" + om[1]); if (!o || o.deleted || o.status === "off") throw new HttpErr(404, "ce bon plan n'est plus disponible");
+    const s = /^([a-z0-9]{10})\.([a-z0-9]{8})$/.exec(url.searchParams.get("s") || ""), sq = s && o.squads && o.squads[s[1]] && o.squads[s[1]].lk === s[2] ? o.squads[s[1]] : null;
+    const r = (url.searchParams.get("r") || "").replace(/[^a-z0-9_-]/g, "").slice(0, 24);
+    const revs = Object.values(o.reviews || {});
+    o.views = (o.views || 0) + 1; offBump(o, "v"); await kvP(env, "offer:" + o.id, o);
+    return json({ offer: { id: o.id, partner: o.partner, emoji: o.emoji, title: o.title, desc: o.desc || "", city: o.city || "", kind: o.kind, online: !!o.online, until: o.until || "", slots: o.slots || [],
+        tiers: (o.tiers || []).map(t => ({ n: t.n, pct: t.pct, label: t.label || "" })), count: Object.keys(o.joins || {}).length, rating: revs.length ? { avg: Math.round(revs.reduce((a2, x) => a2 + x.stars, 0) / revs.length * 10) / 10, n: revs.length } : null },
+      squad: sq ? { n: sq.n, in: sqIn(sq), deadline: sq.deadline, reached: sqIn(sq) >= sq.n, expired: Date.now() > sq.deadline && sqIn(sq) < sq.n, owner: firstName((sq.members[sq.owner] || {}).name), names: Object.values(sq.members).filter(x => x.st === "in").map(x => firstName(x.name)).slice(0, 12) } : null,
+      by: r ? firstName(sq ? (Object.values(sq.members).find(x => x.tag === r) || {}).name : "") || "" : "" }, 200, cors);
+  }
+  // Le commerçant scanne le QR code : il voit le pass, et valide avec le code de son commerce
+  const vm = /^\/v\/(\d{6})$/.exec(path);
+  if (vm) {
+    if (req.method === "POST") return json({ validated: await passValidate(env, vm[1], String(b.pin || "").replace(/\D/g, "")) }, 200, cors);
+    const p = await kvJ(env, "vp:" + vm[1]); if (!p) throw new HttpErr(404, "code inconnu ou expiré");
+    const o = await kvJ(env, "offer:" + p.oid) || {};
+    return json({ pass: { partner: o.partner || "", emoji: o.emoji || "🎁", title: o.title || "", n: p.n, names: p.members.map(x => x.name), owner: p.owner, pct: p.pct, label: p.label, promo: p.promo, until: p.until, used: p.used, expired: Date.now() > p.until } }, 200, cors);
+  }
+  // Mes points et le classement des dénicheurs (ma ville, ou toute la France)
+  if (path === "/pts") {
+    const me = await optWho(req, env); if (!me) throw new HttpErr(401, "connecte-toi");
+    const ym = iso(new Date()).slice(0, 7), p = (await kvJ(env, "pts:" + me.email)) || { t: 0, m: {} };
+    const city = dmTxt(url.searchParams.get("city") || "").slice(0, 60), ck = city ? cityKey(city) : "";
+    const lb = (await kvJ(env, "lb:" + ym + ":" + (ck || "all"))) || {}, ranked = Object.entries(lb).sort((a2, b2) => b2[1] - a2[1]);
+    const top = [];
+    for (const [em, n] of ranked.slice(0, 10)) { const t = await env.CODES.get("owner:" + em), r2 = t ? await env.CODES.getWithMetadata("tag:" + t) : null, nm = (r2 && r2.metadata && r2.metadata.n) || (t ? "@" + t : "?"); top.push({ name: firstName(nm), n, me: em === me.email }); }
+    const rank = ranked.findIndex(([em]) => em === me.email) + 1;
+    const invited = Number(await env.CODES.get("invj:" + me.email) || 0);
+    return json({ total: p.t, month: p.m[ym] || 0, rank, of: ranked.length, top, city: ck ? city : "", per: PTS_REF, invited }, 200, cors);
+  }
+  throw new HttpErr(404, "introuvable");
 }
 // ---------- Pages publiques (sans compte) : groupe partagé par lien, lien de paiement ----------
 const pubGroup = (g, pays) => ({ name: g.name, cur: g.cur || "EUR", owner: g.ownerTag || "", updated: g.updated,
@@ -1958,10 +2154,7 @@ async function social(req, env, url, cors) {
     const isReq = body.kind === "req", plus = await hasPlus(env, me, body.plus);
     const to = String(body.to || "").trim().toLowerCase().replace(/^@/, "");
     const open = isReq && !to;                       // demande ouverte : QR code ou lien, sans destinataire
-    if (!open && !plus) {
-      const used = Number(await env.CODES.get(reqKey(me.email)) || 0);
-      if (used >= FREE_REQ) throw new HttpErr(402, `tu as utilisé tes ${FREE_REQ} demandes gratuites ce mois-ci : passe à Bourselle Plus pour en envoyer d'autres`);
-    }
+    // Demandes de paiement entre proches : gratuites et illimitées pour tout le monde
     const toEmail = open ? "" : TAG_RE.test(to) ? await env.CODES.get("tag:" + to) : null;
     if (!open && !toEmail) throw new HttpErr(404, "aucun utilisateur avec ce tag");
     if (toEmail === me.email) throw new HttpErr(400, "tu ne peux pas te réclamer une dette");
@@ -2275,6 +2468,10 @@ const WORKER = {
       }
       if (/^\/(g|p|d|j|q)\//.test(url.pathname)) {
         try { return await publicApi(req, env, url, cors); }
+        catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
+      }
+      if (/^\/(b|v|pts)(\/|$)/.test(url.pathname)) {
+        try { return await bpApi(req, env, url, cors); }
         catch (e) { if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors); throw e; }
       }
       if (/^\/offers(\/|$)/.test(url.pathname)) {

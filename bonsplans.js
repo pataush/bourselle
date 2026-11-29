@@ -15,14 +15,38 @@ async function offRefresh(rerender) {
   try {
     const lv = typeof funTier === "function" ? funTier() : 0;
     const j = await offApi("/offers" + (lv ? "?lvl=" + lv : "")); BPLANS = j.offers || []; OFF_ADMIN = !!j.admin; OFF_LEADS = j.leads || []; if (j.cats) OFF_CATS = j.cats; OFF_INVITES = j.invites || 0; OFF_MYINV = j.myInv || 0; OFF_HASREWARD = !!j.hasReward; offLoaded = true; offBkNews();
+    await offPendingJoin();
     if (!offRefresh.link) { offRefresh.link = true; let id = ""; try { id = sessionStorage.getItem("bourselle-offre") || ""; sessionStorage.removeItem("bourselle-offre"); } catch (e) {} if (id) setTimeout(() => offersOpen(id), 500); let ad = ""; try { ad = sessionStorage.getItem("bourselle-offadmin"); sessionStorage.removeItem("bourselle-offadmin"); } catch (e) {} if (ad && OFF_ADMIN) setTimeout(offAdminOpen, 600); }
     { const c = document.getElementById("bonsCnt"), n = BPLANS.filter(o => o.status !== "off" && offVisible(o) && offTimed(o) && offNow(o)).length; if (c) { c.hidden = !n; c.textContent = n; } }
     bonsNavSync();
     if (rerender !== false && typeof tab !== "undefined" && ["bons", "partage", "mois", "home"].includes(tab) && !document.querySelector("#sheet2Root.open")) render();
   } catch (e) {}
 }
+{ const q = new URLSearchParams(location.search); if (q.get("points") === "1") { history.replaceState(null, "", location.pathname); setTimeout(() => { if (typeof socOn === "function" && socOn()) offPointsOpen(); }, 2500); } }
 { const q = new URLSearchParams(location.search); if (q.get("offres") === "admin") { try { sessionStorage.setItem("bourselle-offadmin", "1"); } catch (e) {} history.replaceState(null, "", location.pathname); } }
-{ const o = new URLSearchParams(location.search).get("offre"); if (o && /^[a-z0-9]{10}$/.test(o)) { try { sessionStorage.setItem("bourselle-offre", o); } catch (e) {} history.replaceState(null, "", location.pathname); } }
+{ const q = new URLSearchParams(location.search), o = q.get("offre"); if (o && /^[a-z0-9]{10}$/.test(o)) { try { sessionStorage.setItem("bourselle-offre", o);
+  // Arrivé par le lien d'un proche (« J'y vais aussi ») : on garde de quoi rejoindre son groupe, même s'il faut d'abord se connecter
+  const sq = q.get("sq") || "", r = (q.get("r") || "").replace(/[^a-z0-9_-]/g, "").slice(0, 24);
+  if (/^[a-z0-9]{10}\.[a-z0-9]{8}$/.test(sq) || r) localStorage.setItem("bourselle-offjoin", JSON.stringify({ id: o, sq: /^[a-z0-9]{10}\.[a-z0-9]{8}$/.test(sq) ? sq : "", r, at: Date.now() }));
+  } catch (e) {} history.replaceState(null, "", location.pathname); } }
+// Le lien à partager : l'aperçu WhatsApp, puis la page du bon plan sans compte (avec mon groupe et qui invite)
+function offShareLink(o) {
+  const sq = o.squad && o.squad.lk && !o.squad.expired ? "." + o.squad.sid + "." + o.squad.lk : "", me = typeof SOC !== "undefined" && SOC.tag ? "?r=" + SOC.tag : "";
+  return offBase() ? offBase() + "/b/" + o.id + sq + me : appBase() + "?offre=" + o.id;
+}
+async function offPendingJoin() {
+  let p = null; try { p = JSON.parse(localStorage.getItem("bourselle-offjoin") || "null"); } catch (e) {}
+  if (!p || !(typeof socOn === "function" && socOn())) return;
+  try { localStorage.removeItem("bourselle-offjoin"); } catch (e) {}
+  if (Date.now() - (p.at || 0) > 14 * 864e5) return;
+  const name = typeof ensName === "function" ? ensName() : "";
+  try {
+    const [sid, lk] = (p.sq || "").split(".");
+    const r = await offApi("/offers/" + p.id, sid ? { action: "sqjoin", sid, lk, ref: p.r, name } : { action: "ref", ref: p.r, name });
+    if (r.offer) { const i = BPLANS.findIndex(x => x.id === p.id); if (i >= 0) BPLANS[i] = { ...BPLANS[i], ...r.offer }; }
+    if (sid) { toast("🙋 Tu es partant ✓ Bienvenue dans le groupe !"); if (typeof ensRefresh === "function") ensRefresh(); }
+  } catch (e) { toast(e.message); }
+}
 
 // Bons plans près de chez moi : ma ville reste sur mon appareil (dans mes réglages) ; le tri se fait ici, sans l'envoyer.
 const cityKey = c => String(c || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -89,19 +113,21 @@ function offCardHTML(o, full) {
     : `<div class="sq-box${sq.reached ? " ok" : sq.expired ? " exp" : ""}"><div class="sq-h"><b>${sq.reached ? "🎉 Groupe complet" : sq.expired ? "Délai dépassé" : `${sq.in} sur ${sq.n} partants`}</b><small>${sq.expired ? "Le groupe n'a pas été réuni à temps." : sq.reached ? `${sq.in} partants` : esc(sqLeft(sq))}</small></div>
       <div class="act-bar"><i style="width:${Math.min(100, Math.round(sq.in / sq.n * 100))}%"></i></div>
       <div class="sq-mem">${sq.members.map(m => `<span class="${m.st}">${m.st === "in" ? "✓" : m.st === "inv" ? "…" : "✕"} ${esc(favFirst(m.name || m.tag))}</span>`).join("")}</div>
-      <div class="sq-acts">${live && !sq.reached ? `<button type="button" class="btn" data-sqinv="${esc(o.id)}">+ Inviter</button><button type="button" class="btn" data-sqlink="${esc(sq.gc)}">🔗 Sans l'appli</button>` : ""}${sq.gc ? `<button type="button" class="btn" data-sqchat="${esc(sq.gc)}">💬 Discussion</button>` : ""}${sq.reached && o.book && !sq.booked ? `<button type="button" class="btn primary" data-sqbook="${esc(o.id)}">📅 Réserver pour le groupe</button>` : ""}${sq.expired ? `<button type="button" class="btn primary" data-sqnew="${esc(o.id)}">Relancer un groupe</button>` : ""}</div>
+      <div class="sq-acts">${live && !sq.reached ? `<button type="button" class="btn" data-sqinv="${esc(o.id)}">+ Inviter</button><button type="button" class="btn" data-sqshare="${esc(o.id)}">📲 WhatsApp, SMS…</button>` : ""}${sq.gc ? `<button type="button" class="btn" data-sqchat="${esc(sq.gc)}">💬 Discussion</button>` : ""}${sq.reached && o.book && !sq.booked ? `<button type="button" class="btn primary" data-sqbook="${esc(o.id)}">📅 Réserver pour le groupe</button>` : ""}${sq.expired ? `<button type="button" class="btn primary" data-sqnew="${esc(o.id)}">Relancer un groupe</button>` : ""}</div>
       ${live ? `<button type="button" class="linkbtn" data-sqleave="${esc(o.id)}" style="margin-top:6px">Quitter le groupe</button>` : ""}</div>`;
   const acts = !full ? "" : o.kind === "group"
     ? `${sqBox}${o.code ? `${code}${o.url ? `<button type="button" class="btn primary" data-ogo="${esc(o.id)}">J'en profite sur le site ›</button>` : ""}` : ""}
        ${!sq || (sq.expired && false) ? `<button type="button" class="btn primary" data-sqnew="${esc(o.id)}">🙋 Je suis partant · je réunis mes amis</button>` : ""}<button type="button" class="btn" data-ogt="${esc(o.id)}" style="width:100%;margin-top:6px">👥 Y aller ensemble</button><button type="button" class="linkbtn" data-oshare="${esc(o.id)}" style="margin-top:6px">Partager le lien</button>`
     : `${code}${o.url ? `<button type="button" class="btn primary" data-ogo="${esc(o.id)}">J'en profite ›</button>` : ""}<button type="button" class="btn" data-ogt="${esc(o.id)}" style="width:100%;margin-top:6px">👥 Y aller ensemble</button><button type="button" class="linkbtn" data-oshare="${esc(o.id)}" style="margin-top:6px">Partager</button>`;
+  const passOk = full && !o.online && typeof socOn === "function" && socOn() && (o.kind === "group" ? sq && sq.reached && sq.st === "in" : true);
+  const passBtn = passOk ? `<button type="button" class="btn primary off-pass" data-opass="${esc(o.id)}">📱 Montrer au commerçant</button>` : "";
   const stars = o.rating && o.rating.n ? `<span class="off-rate">★ ${String(o.rating.avg).replace(".", ",")} <small>(${o.rating.n})</small></span>` : "";
   const revs = full && o.reviews && o.reviews.length ? `<details class="off-revs"><summary>Avis (${o.rating.n})</summary>${o.reviews.map(r => `<div class="off-rev"><b>${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</b> <span>${esc(r.name)}</span>${r.text ? `<p>${esc(r.text)}</p>` : ""}</div>`).join("")}</details>` : "";
   const canReview = full && typeof socOn === "function" && socOn() && (o.joined || (o.mybk || []).some(x => x.st === "ok") || savedList().some(x => x.oid === o.id) || (sq && sq.booked));
   return `<div class="card off-card${o.featured ? " feat" : ""}" ${full ? `id="off-${esc(o.id)}"` : `data-oopen="${esc(o.id)}" role="button" tabindex="0"`}>
     <div class="off-top"><span class="act-emo">${esc(o.emoji || "🎁")}</span><span class="off-tt"><small><span class="off-tag">Partenaire</span> ${esc(o.partner)}${o.city ? ` · <span class="off-city${offLocal(o) ? " near" : ""}">📍 ${esc(o.city)}</span>` : ""}${o.country && (OFF_ADMIN || o.country !== myCountry()) ? ` · ${flag(o.country)}` : ""}${o.until ? ` · jusqu'au ${esc(frDate(o.until))}` : ""}</small><b>${esc(o.title)}</b>${stars}</span>${o.kind === "group" ? `<span class="act-chip warn">Groupe</span>` : ""}</div>
     ${offTimed(o) ? `<div class="off-slots">${offNow(o) ? `<span class="off-now">● En ce moment · jusqu'à ${esc(hFmt(offNow(o).to))}</span>` : offLaterToday(o) ? `<span class="off-soon">Aujourd'hui dès ${esc(hFmt(offLaterToday(o).from))}</span>` : ""}${o.slots.map(sl => `<small>🕑 ${esc(slotTxt(sl))}</small>`).join("")}</div>` : ""}
-    ${full && o.desc ? `<p class="off-desc">${esc(o.desc)}</p>` : ""}${tiers}${acts}${full && o.book ? offBookHTML(o) : ""}
+    ${full && o.desc ? `<p class="off-desc">${esc(o.desc)}</p>` : ""}${tiers}${passBtn}${acts}${full && o.book ? offBookHTML(o) : ""}
     ${revs}${canReview ? `<button type="button" class="linkbtn off-used" data-orev="${esc(o.id)}">${o.myReview ? `⭐ Ton avis : ${"★".repeat(o.myReview.stars)}` : "⭐ Donner mon avis"}</button>` : ""}
     ${full && (o.kind !== "group" || o.code) ? `<button type="button" class="linkbtn off-used" data-oused="${esc(o.id)}">💰 J'ai utilisé ce bon plan${(() => { const n = savedList().filter(x => x.oid === o.id).reduce((a, x) => a + x.amount, 0); return n ? ` · ${eur(n)} économisés` : ""; })()}</button>` : ""}</div>`;
 }
@@ -121,11 +147,12 @@ function offHubHTML() {
 function offHubHTML0() {
   if (!offLoaded || !BPLANS.length) return OFF_ADMIN ? `<div class="hub-sec"><span>Bons plans</span><button class="linkbtn" data-oall>Gérer ›</button></div>` : "";
   const top = offSort(BPLANS.filter(o => o.status !== "off" && offVisible(o))).slice(0, 2), hasLocal = BPLANS.some(o => o.city || o.country);
-  return `<div class="hub-sec"><span>Bons plans partenaires</span><button class="linkbtn" data-oall>Voir tout ›</button></div>
+  return `<div class="hub-sec"><span>Bons plans partenaires</span>${typeof socOn === "function" && socOn() ? `<button class="linkbtn" data-opts>🏅 Mes points</button>` : ""}<button class="linkbtn" data-oall>Voir tout ›</button></div>
     ${hasLocal ? `<button type="button" class="off-where" data-ocity>${flag(myCountry())} ${myCity() ? `Près de chez toi : <b>${esc(myCity())}</b> · changer` : "Voir les bons plans près de chez toi ›"}</button>` : ""}${top.map(o => offCardHTML(o, false)).join("")}`;
 }
 function offHubBind(root) {
   root.querySelectorAll("[data-oall]").forEach(b => b.onclick = () => offersOpen());
+  root.querySelectorAll("[data-opts]").forEach(b => b.onclick = () => offPointsOpen());
   root.querySelectorAll("[data-ocity]").forEach(b => b.onclick = () => offCityAsk());
   root.querySelectorAll("[data-oopen]").forEach(b => b.onclick = () => offersOpen(b.dataset.oopen));
 }
@@ -144,6 +171,8 @@ function offBindActs(root, focus, filter) {
   f.querySelectorAll("[data-sqleave]").forEach(b => b.onclick = e => { const q = e.currentTarget; if (!q.dataset.sure) { q.dataset.sure = "1"; q.textContent = "Toucher encore pour quitter le groupe"; return; } sqAct(b.dataset.sqleave, { action: "sqleave" }, "Tu as quitté le groupe"); });
   f.querySelectorAll("[data-sqchat]").forEach(b => b.onclick = () => gcOpen(b.dataset.sqchat));
   f.querySelectorAll("[data-sqlink]").forEach(b => b.onclick = () => chatInvite({ ref: { gid: b.dataset.sqlink }, d: { msgs: [] }, name: "" }));
+  f.querySelectorAll("[data-sqshare]").forEach(b => b.onclick = () => { const o = find(b.dataset.sqshare), sq = o.squad; shareText(`${o.emoji} ${o.partner} : ${o.title}. On se fait ça ? On est déjà ${sq.in} sur ${sq.n}, plus on est, moins c'est cher 😄`, offShareLink(o), "Lien copié"); });
+  f.querySelectorAll("[data-opass]").forEach(b => b.onclick = () => offPassOpen(find(b.dataset.opass), () => offersOpen(b.dataset.opass, filter)));
   f.querySelectorAll("[data-ogt]").forEach(b => b.onclick = () => goTogether(find(b.dataset.ogt)));
   f.querySelectorAll("[data-sqinv]").forEach(b => b.onclick = () => squadInvite(find(b.dataset.sqinv), () => offersOpen(b.dataset.sqinv, filter)));
   f.querySelectorAll("[data-sqbook]").forEach(b => b.onclick = () => { const o = find(b.dataset.sqbook); offBook(o, () => offersOpen(o.id, filter), o.squad); });
@@ -432,7 +461,8 @@ function renderBons() {
       <div class="ep-card"><small>Économisé grâce à Bourselle</small><b class="num good">${esc(eur(savedTotal(), true))}</b><button type="button" class="ep-btn good" id="bpHist">📜 Mon historique</button></div>
       <div class="ep-card"><small>Près de chez moi</small><button type="button" class="bp-city" id="bpCity">📍 ${myCity() ? esc(myCity()) : "Choisir ma ville"}</button><button type="button" class="ep-btn ${al ? "good" : ""}" id="offAlert" style="${al ? "" : "background:var(--bg);color:var(--ink)"}">🔔 ${al ? "Alertes activées" : "Être prévenu"}</button></div></div>
     ${offRewardsHTML()}
-    <div class="off-intro"><span>💰</span><p><b>Des réductions pour faire des économies.</b> Près de chez toi, ou en ligne avec des codes promo valables partout.</p></div>
+    <div class="off-intro"><span>👥</span><p><b>Les bons plans, c'est meilleur entre proches.</b> Partage-les, plus vous êtes nombreux moins c'est cher, et la note se partage toute seule après.</p></div>
+    ${typeof socOn === "function" && socOn() ? `<button type="button" class="bp-pts" id="bpPts"><span>🏅</span><span><b>Mes points de dénicheur</b><small>+10 par ami venu grâce à toi · classement de ta ville</small></span><span>›</span></button>` : ""}
     <div class="ep-tabs bp-tabs" role="tablist"><button type="button" role="tab" data-bmode="near" aria-selected="${mode === "near"}">📍 Près de chez moi</button><button type="button" role="tab" data-bmode="online" aria-selected="${mode === "online"}">🛒 En ligne${online.length ? ` <i class="ep-badge" style="background:var(--gold,#c9a24a)">${online.length}</i>` : ""}</button></div>`;
   if (mode === "near") {
     const L = inCat(local), now = L.filter(o => offTimed(o) && offNow(o)), groups = L.filter(o => o.kind === "group");
@@ -459,6 +489,7 @@ function renderBons() {
     ${OFF_ADMIN ? `<button type="button" class="btn" id="offAdmin" style="width:100%;margin-top:10px">⚙️ Gérer les bons plans${OFF_LEADS.length ? ` <i class="badge">${OFF_LEADS.length}</i>` : ""}</button>` : ""}`;
   view.innerHTML = html;
   offBindActs(view, null, "all");
+  { const pb = view.querySelector("#bpPts"); if (pb) pb.onclick = () => offPointsOpen(); }
   view.querySelectorAll("[data-bmode]").forEach(b => b.onclick = () => { offState.mode = b.dataset.bmode; offState.cat = ""; render(); window.scrollTo(0, 0); });
   view.querySelectorAll("[data-bcat]").forEach(b => b.onclick = () => { offState.cat = b.dataset.bcat; render(); });
   view.querySelectorAll("[data-odet]").forEach(b => b.onclick = () => offersOpen(b.dataset.odet));
@@ -554,7 +585,35 @@ function squadInvite(o, back) {
   });
   f.querySelector("button[type=submit]").textContent = "Inviter";
   sqPeoplePicker(f, "#siP", "#siFind", "#siRes", pick, inSq);
-  f.querySelector("#siLink").onclick = () => shareText(`${o.emoji} ${o.partner} : ${o.title}. On se fait ça ? Il faut ${sq.n} personnes, on est déjà ${sq.in} :`, appBase() + "?offre=" + o.id, "Lien copié");
+  f.querySelector("#siLink").onclick = () => shareText(`${o.emoji} ${o.partner} : ${o.title}. On se fait ça ? Il faut ${sq.n} personnes, on est déjà ${sq.in}. Plus on est, moins c'est cher 😄`, offShareLink(o), "Lien copié");
+}
+// ---------- Le pass : QR code à montrer au commerçant (il le scanne avec son appareil photo, sans appli) ----------
+async function offPassOpen(o, back) {
+  let p; try { p = (await offApi("/offers/" + o.id, { action: "pass", name: typeof ensName === "function" ? ensName() : "" })).pass; } catch (e) { toast(e.message); return; }
+  const vurl = appBase() + "g.html#v=" + p.code, left = Math.max(0, Math.ceil((p.until - Date.now()) / 36e5));
+  closeForm();
+  setTimeout(() => {
+    const f = openForm(`<div class="f2 pass"><h3>📱 Montre ce pass au commerçant</h3>
+      <div class="pass-card${p.used ? " used" : ""}"><div class="pass-top"><span class="act-emo">${esc(o.emoji || "🎁")}</span><span><b>${esc(o.partner)}</b><small>${esc(o.title)}</small></span></div>
+        ${p.pct ? `<div class="pass-pct">-${p.pct} %<small>${p.n > 1 ? `pour le groupe de ${p.n}` : "pour toi"}${p.label ? " · " + esc(p.label) : ""}</small></div>` : p.n > 1 ? `<div class="pass-pct"><small>Groupe de ${p.n}</small></div>` : ""}
+        <div class="pass-qr">${p.used ? `<div class="pass-ok">✓ Validé</div>` : typeof QR !== "undefined" ? QR.svg(vurl, { px: 5 }) : ""}</div>
+        <div class="pass-code"><small>ou le code</small><b class="num">${p.code.slice(0, 3)} ${p.code.slice(3)}</b></div>
+        <p class="hint" style="margin:6px 0 0;text-align:center">${p.used ? "Bonne sortie ! Pensez à partager la note 🧾" : `Il le scanne avec l'appareil photo de son téléphone et valide avec le code de son commerce. Valable ${left > 24 ? Math.round(left / 24) + " jours" : left + " h"}, une seule fois.`}</p></div></div>`, () => true);
+    f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
+    if (back) f.querySelector("#f2Cancel").addEventListener("click", () => setTimeout(back, 220));
+    // Le commerçant valide : le pass se met à jour tout seul
+    if (!p.used) { const iv = setInterval(async () => { if (!document.body.contains(f)) return clearInterval(iv); try { const q = (await offApi("/offers/" + o.id, { action: "pass" })).pass; if (q.used) { clearInterval(iv); f.querySelector(".pass-card").classList.add("used"); f.querySelector(".pass-qr").innerHTML = `<div class="pass-ok">✓ Validé</div>`; if (typeof funConfetti === "function") funConfetti(); } } catch (e) {} }, 4000); }
+  }, 220);
+}
+// ---------- Mes points de dénicheur : +10 par ami venu grâce à moi ----------
+async function offPointsOpen() {
+  let j; try { j = await offApi("/pts" + (myCity() ? "?city=" + encodeURIComponent(myCity()) : "")); } catch (e) { toast(e.message); return; }
+  const f = openForm(`<div class="f2 pts"><h3>🏅 Mes points de dénicheur</h3>
+    <div class="pts-hero"><b>${j.total}</b><span>points<small>${j.month} ce mois-ci${j.rank ? ` · ${j.rank}${j.rank === 1 ? "er" : "e"} ${j.city ? "à " + esc(j.city) : "en tout"}` : ""}</small></span></div>
+    <p class="hint">+${j.per} points chaque fois qu'un ami que tu as invité par ton lien va vraiment chez le commerçant (son pass est validé). 10 par jour au plus.</p>
+    <span class="lbl">Dénicheurs du mois${j.city ? " · " + esc(j.city) : ""}</span>
+    ${j.top.length ? `<ol class="pts-top">${j.top.map((x, i) => `<li class="${x.me ? "me" : ""}"><span>${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span><b>${esc(x.me ? "Toi" : x.name)}</b><small>${x.n} pts</small></li>`).join("")}</ol>` : `<p class="hint">Personne encore ce mois-ci : partage un bon plan et sois le premier !</p>`}</div>`, () => true);
+  f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
 }
 // ---------- Avis après la visite ----------
 function offReview(o, back) {
@@ -606,7 +665,7 @@ function offShareText(o) {
     : `${o.emoji || "🎁"} ${o.partner} : ${o.title}${o.code ? ` (code ${o.code})` : ""}`;
 }
 function offShareOpen(o, back) {
-  const url = appBase() + "?offre=" + o.id, soc = typeof socOn === "function" && socOn();
+  const url = offShareLink(o), soc = typeof socOn === "function" && socOn();
   const people = soc && typeof prochesTagged === "function" ? prochesTagged().slice(0, 12) : [];
   const pick = new Set();
   closeForm();

@@ -9,7 +9,9 @@ const PLUS_CFG = (window.APP_CONFIG && window.APP_CONFIG.plus) || {};
 // Bourselle Plus est caché pour l'instant (lancement) : presque tout est gratuit, quelques services restent en essai limité
 // (imports de relevés, exports comptables, demandes de paiement vers un utilisateur). Pour réactiver Plus : APP_CONFIG.plus.hidden = false.
 const PLUS_HIDDEN = PLUS_CFG.hidden !== false;
-const PLUS_TRIAL = ["import", "compta", "claim"];
+const PLUS_TRIAL = ["import", "compta"];
+// Tout ce qui se partage entre proches est gratuit et illimité, pour tout le monde : groupes, tontines, cagnottes, parts, demandes de paiement
+const PLUS_SHARED = ["tontines", "groups", "shares", "claim"];
 const FREE = { scan: 5, import: PLUS_HIDDEN ? 3 : 1, compta: 2, tontines: 1, groups: 1, ndf: 5, ndfTrialDays: 30, ...(PLUS_CFG.free || {}) };
 const OFFERS = [
   { id: "mensuel", name: "Plus mensuel", price: "2,99 €", per: "par mois", note: "Sans engagement" },
@@ -31,10 +33,8 @@ const PLUS_WHY = {
 const PLUS_LIST = [
   ["Scan de tickets illimité", `gratuit : ${FREE.scan} par mois`],
   ["Import des relevés bancaires illimité", `gratuit : ${FREE.import} par mois`],
-  ["Groupes partagés illimités", `gratuit : ${FREE.groups}`],
   ["Notes de frais illimitées", `gratuit : ${FREE.ndf} tickets par mois, illimité le premier mois`],
   ["Rappels avancés", "garanties et prélèvements dans ton agenda, notifications"],
-  ["Demandes de paiement illimitées", "gratuit : 3 par mois vers un utilisateur Bourselle (QR code et lien : illimités)"],
   ["Exports comptables", "grand livre et synthèse mensuelle, prêts pour Excel"],
   ["Forfait famille", "un seul abonnement pour 5 comptes, chacun garde ses données"],
 ];
@@ -43,7 +43,7 @@ const PLUS_LIST = [
 let plusState = { ok: false };
 const isPlus = () => !!plusState.ok;
 // Ce service est-il ouvert sans limite ? (Plus actif, ou Plus caché et le service n'est pas en essai)
-const plusFree = k => isPlus() || (PLUS_HIDDEN && !PLUS_TRIAL.includes(k));
+const plusFree = k => isPlus() || PLUS_SHARED.includes(k) || (PLUS_HIDDEN && !PLUS_TRIAL.includes(k));
 function b64uBytes(s) { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); }
 async function verifyLicence(code) {
   const m = /^BRS1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(code || "").replace(/\s+/g, ""));

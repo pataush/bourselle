@@ -334,7 +334,7 @@ async function socSendClaim(id) {
   try {
     const r = await socApi("/claims", { method: "POST", body: JSON.stringify({ kind: "req", to: d.claimTo, amount: d.amount, cur: d.cur || baseCurrency(), name: d.name, note: d.note, due: d.due, plus: settings.licence || "" }) });
     d.claim = r.id; d.claimStatus = r.status; saveDebts(); SOC.out.unshift(r); render();
-    toast(`Demande envoyée à @${d.claimTo}`); if (!isPlus() && SOC.quota) SOC.quota.used++;
+    toast(`Demande envoyée à @${d.claimTo}`); 
   } catch (e) { toast(e.message); if (e.status === 402) showPlus("claim"); }
 }
 // Partage : quand je paie une dépense du groupe, la part des membres qui ont un tag leur est envoyée (elle arrive dans leurs dettes)

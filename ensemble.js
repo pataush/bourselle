@@ -20,7 +20,7 @@ async function ensRefresh() {
     // Nouveaux messages : un petit mot tout de suite (en plus de la notification sur le téléphone)
     const fresh = DMS.filter(t => t.unread && !dmSeen.has(chatKey(t) + ":" + t.last.id) && !document.querySelector(`.dm-sheet[data-chat="${chatKey(t)}"]`));
     if (fresh.length) {
-      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
+      const t = fresh[0]; toast(fresh.length === 1 ? `💬 ${chatTitle(t)} : ${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : t.last.kind === "bill" ? "🧾 Note partagée" : (t.last.text || "").slice(0, 80)}` : `💬 ${fresh.length} nouveaux messages`);
       fresh.forEach(x => dmSeen.add(chatKey(x) + ":" + x.last.id)); try { localStorage.setItem("bourselle-dm-seen", JSON.stringify([...dmSeen].slice(-300))); } catch (e) {}
     }
     if (!ensRefresh.link) {
@@ -42,7 +42,7 @@ async function ensRefresh() {
 }
 
 // ---------- Entre proches : onglets « Discussions » et « Projets » ----------
-const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : t.last.del ? "Message supprimé" : t.last.text || ""}`;
+const ensSnip = t => `${t.last.from === "sys" ? "" : t.last.mine ? "Toi : " : t.gid ? favFirst(t.last.name || t.last.from) + " : " : ""}${t.last.kind === "idea" ? "💡 " + t.last.idea.title : t.last.kind === "act" ? "📅 " + (t.last.text || "Projet") : t.last.kind === "place" ? "📍 " + t.last.place.name : t.last.kind === "dates" ? "📅 Dates proposées · vote !" : t.last.kind === "poll" ? "📊 " + t.last.poll.q : t.last.kind === "voice" ? "🎤 Note vocale" : t.last.kind === "gift" ? "🎁 Cadeau : " + ensMoney(t.last.gift.amount, t.last.gift.cur) : t.last.kind === "bill" ? "🧾 Note partagée" : t.last.del ? "Message supprimé" : t.last.text || ""}`;
 // Discussions archivées ou supprimées (pour moi seulement, gardé dans mes réglages, donc sur tous mes appareils)
 // Supprimée : disparaît de la liste jusqu'au prochain message. Archivée : rangée dans « Archivées ».
 const chatHid = () => (settings.chatHid = settings.chatHid && typeof settings.chatHid === "object" ? settings.chatHid : {});
@@ -132,7 +132,7 @@ function ensActCard(a) {
   const days = a.when ? Math.round((new Date(a.when) - new Date(todayISO())) / 864e5) : null;
   const when = days == null ? "" : days < 0 ? frDate(a.when) : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : days < 15 ? `dans ${days} j` : frDate(a.when).slice(0, 5);
   const last = (a.msgs || []).filter(m => m.from !== "sys" && (m.text || m.kind)).pop();
-  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.kind === "voice" ? "🎤 Note vocale" : last.kind === "gift" && last.gift ? "🎁 Cadeau" : last.text || ""}` : "";
+  const lastTxt = last ? `${last.mine || last.from === SOC.tag ? "Toi" : favFirst(last.name || last.from)} : ${last.kind === "place" && last.place ? "📍 " + last.place.name : last.kind === "dates" ? "📅 Dates proposées" : last.kind === "poll" && last.poll ? "📊 " + last.poll.q : last.kind === "voice" ? "🎤 Note vocale" : last.kind === "gift" && last.gift ? "🎁 Cadeau" : last.kind === "bill" ? "🧾 Note partagée" : last.text || ""}` : "";
   const avs = a.members.slice(0, 6).map(m => `<span class="${m.st === "ok" ? "ok" : ""}" style="background:${favColor("@" + (m.tag || m.name))}" title="${esc(m.name || m.tag)}">${esc(favFirst(m.name || m.tag || "?").charAt(0).toUpperCase())}</span>`).join("");
   return `<div class="card act-card ep-pj" data-act="${esc(a.id)}" role="button" tabindex="0"><div class="act-top"><span class="act-emo">${esc(a.emoji || "📅")}</span><span class="act-tt"><b>${esc(a.title)}</b><small>On cotise ${esc(ensMoney(a.budget, a.cur))} à ${n}${a.place ? " · " + esc(a.place) : ""}</small></span>${when ? `<span class="ep-when">${esc(when)}</span>` : ""}</div>
     <div class="act-bar"><i style="width:${Math.min(100, Math.round(a.got / a.budget * 100))}%"></i></div>
@@ -289,7 +289,7 @@ async function chatOpen(ref) {
     <div class="dm-bar">${group ? `<button type="button" class="btn" id="dmInvite">🔗 Inviter (WhatsApp, SMS)</button>` : `<button type="button" class="btn" id="dmAsk">🙋 Demander de l'argent</button><button type="button" class="btn" id="dmRepay">💸 Rembourser</button><button type="button" class="btn dm-ic" id="dmInvite" aria-label="Inviter par WhatsApp ou SMS">🔗</button>`}${group ? `<button type="button" class="btn${(d.rsvp || {})[SOC.tag] === "yes" ? " primary" : ""}" id="dmGo">${(d.rsvp || {})[SOC.tag] === "yes" ? "✓ J'y vais" : "J'y vais ?"}<small>${Object.values(d.rsvp || {}).filter(v => v === "yes").length || ""}</small></button>` : ""}</div>
     ${group && d.guests && d.guests.length ? `<p class="hint dm-guests">Sans l'appli : ${d.guests.map(x => esc(x.name)).join(", ")}</p>` : ""}
     <div class="dm-box" id="dmBox"></div>
-    <div class="dm-tools"><button type="button" class="btn" id="dmPlace">📍 Lieu</button><button type="button" class="btn" id="dmDates">📅 Dates</button><button type="button" class="btn" id="dmPoll">📊 Sondage</button><button type="button" class="btn" id="dmIdea">💡 Financer</button></div>
+    <div class="dm-tools"><button type="button" class="btn" id="dmPlace">📍 Lieu</button><button type="button" class="btn" id="dmDates">📅 Dates</button><button type="button" class="btn" id="dmPoll">📊 Sondage</button><button type="button" class="btn" id="dmBill">🧾 Note</button><button type="button" class="btn" id="dmIdea">💡 Financer</button></div>
     <div class="dm-in"><textarea class="field" id="dmText" rows="1" maxlength="1000" placeholder="Écris un message…"></textarea><button type="button" class="btn dm-mic" id="dmMic" aria-label="Note vocale">🎤</button><button type="button" class="btn primary" id="dmSend" aria-label="Envoyer">➤</button></div>
     ${group ? `<button type="button" class="linkbtn" id="dmLeave" style="margin-top:10px;color:var(--bad)">Quitter la discussion</button>` : ""}</div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
@@ -307,7 +307,7 @@ async function chatOpen(ref) {
   // Un message arrive (notification reçue appli ouverte) : on recharge tout de suite, sans attendre le prochain passage
   chatLive = { key: chatKey(ref), now: async () => { try { upd(await socApi(chatPath(ref))); chatSeenNow(ref); } catch (e) {} } };
   const post = async body => upd(await socApi(chatPath(ref), { method: "POST", body: JSON.stringify({ name: ensName(), ...body }) }));
-  ctx.post = post;
+  ctx.post = post; ctx.raw = body => socApi(chatPath(ref), { method: "POST", body: JSON.stringify({ name: ensName(), ...body }) });
   draw();
   const send = async () => {
     const ta = f.querySelector("#dmText"), text = ta.value.trim(); if (!text) return;
@@ -327,6 +327,7 @@ async function chatOpen(ref) {
   f.querySelector("#dmDates").onclick = () => datesForm(f, post);
   f.querySelector("#dmInvite").onclick = () => chatInvite(ctx);
   f.querySelector("#dmPoll").onclick = () => pollForm(f, post);
+  f.querySelector("#dmBill").onclick = () => billForm(f, ctx);
   { const ask = f.querySelector("#dmAsk"), rp = f.querySelector("#dmRepay"), pr = () => (typeof prochesList === "function" ? prochesList() : []).find(x => x.tag === ref.tag);
     if (ask) ask.onclick = () => { closeForm(); setTimeout(() => editPay({ to: ref.tag }), 220); };
     if (rp) { const p = pr(), due = p && p.items.some(x => x.dir === "out"); if (due) rp.classList.add("primary");
@@ -410,7 +411,7 @@ function chatReactsHTML(m, ctx) {
 }
 async function chatReact(ctx, mid, e) { try { await ctx.post({ action: "react", mid, e }); } catch (err) { toast(err.message); } }
 const chatWho = (tg, ctx, nm) => { if (tg === SOC.tag) return "Toi"; if (!ctx.group) return favFirst(ctx.name); const x = (ctx.d.members || []).find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : nm || tg); };
-const chatSnip = m => m.text || (m.kind === "voice" ? "🎤 Note vocale" : m.kind === "poll" ? "📊 " + m.poll.q : m.kind === "place" ? "📍 " + m.place.name : m.kind === "dates" ? "📅 Dates proposées" : m.kind === "gift" ? "🎁 Cadeau" : m.kind === "idea" ? "💡 " + m.idea.title : m.kind === "offer" ? "🎁 Bon plan" : "");
+const chatSnip = m => m.text || (m.kind === "bill" ? "🧾 Note partagée" : m.kind === "voice" ? "🎤 Note vocale" : m.kind === "poll" ? "📊 " + m.poll.q : m.kind === "place" ? "📍 " + m.place.name : m.kind === "dates" ? "📅 Dates proposées" : m.kind === "gift" ? "🎁 Cadeau" : m.kind === "idea" ? "💡 " + m.idea.title : m.kind === "offer" ? "🎁 Bon plan" : "");
 // Appui long : menu (répondre ; modifier / supprimer ses messages tant que personne ne les a lus).
 // Glisser un message vers la droite : y répondre.
 function chatHold(f, ctx) {
@@ -492,7 +493,7 @@ function chatEditStop(f, ctx) {
   const s = f.querySelector("#dmSend"); if (s) s.textContent = "➤";
 }
 function chatMsgHTML0(m, ctx) {
-  if (m.from === "sys") return `<div class="dm-sys">${esc(m.text)}</div>`;
+  if (m.from === "sys") return `<div class="dm-sys">${esc(m.text)}${m.billAsk ? `<br><button type="button" class="btn primary dm-billask" data-billask>🧾 Partager la note</button>` : ""}</div>`;
   const nameOf = tg => { if (tg === SOC.tag) return "Toi"; if (String(tg).startsWith("g:")) { const gx = (ctx.d.guests || []).find(y => y.id === tg); return (gx ? gx.name : m.name || "Invité") + " (sans l'appli)"; } if (!ctx.group) return favFirst(ctx.name); const x = ctx.d.members.find(y => y.tag === tg); return favFirst(x ? x.name || x.tag : m.name || tg); };
   const who = m.mine ? "Toi" : nameOf(m.from), whoTag = !m.mine && ctx.group ? `<small class="dm-who">${esc(who)}</small>` : "";
   if (m.del) return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}"><div class="dm-b del">Message supprimé</div></div>`;
@@ -531,6 +532,7 @@ function chatMsgHTML0(m, ctx) {
       ${m.mine && !m.closed && voters ? `<button type="button" class="linkbtn" data-pclose="${esc(m.id)}">Clore le sondage</button>` : ""}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
   }
   if (m.kind === "voice" && typeof vnMsgHTML === "function") return vnMsgHTML(m, whoTag);
+  if (m.kind === "bill") return billMsgHTML(m, ctx, whoTag);
   if (m.kind === "gift") { const g = m.gift || {};
     return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<div class="dm-card dm-gift"><span class="gf-emo">🎁</span><small>${g.bday ? (m.mine ? "Ton cadeau d'anniversaire" : `Cadeau d'anniversaire de ${esc(who)}`) : (m.mine ? "Ton cadeau" : `Cadeau de ${esc(who)}`)}</small><b class="gf-amt">${esc(ensMoney(g.amount, g.cur))}</b>${g.text ? `<p>${esc(g.text)}</p>` : ""}<small class="hint">${m.mine ? "Envoyé de ta banque à la sienne" : "Envoyé directement sur ton compte : regarde ta banque 😉"}</small>${m.mine ? "" : `<button type="button" class="btn" data-gfthx="${esc(m.id)}">🙏 Dire merci</button>`}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
   if (m.kind === "offer") { const o = typeof BPLANS !== "undefined" ? BPLANS.find(x => x.id === m.offer) : null; return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<button type="button" class="dm-card dm-actlink" data-dmoffer="${esc(m.offer)}"><small>🎁 Bon plan</small><b>${esc(o ? `${o.emoji} ${o.partner}` : "Bon plan")}</b>${o ? `<span class="hint">${esc(o.title)}</span>` : ""}${o && o.code ? `<span class="osh-code">Code <b>${esc(o.code)}</b></span>` : ""}${m.text ? `<span class="dm-otxt">${esc(m.text)}</span>` : ""}<span class="linkbtn">Voir ›</span></button><small class="dm-t">${esc(dmTime(m.at))}</small></div>`; }
@@ -539,6 +541,7 @@ function chatMsgHTML0(m, ctx) {
 }
 function chatMsgBind(box, ctx, upd) {
   if (typeof vnBind === "function") vnBind(box);
+  billBind(box, ctx);
   box.querySelectorAll("[data-gfthx]").forEach(b => b.onclick = async () => { try { await ctx.post({ text: "Merci beaucoup ! 🙏🥰" }); } catch (e) { toast(e.message); } });
   { const seen = JSON.parse(localStorage.getItem("bourselle-gifts") || "[]"), fresh = ctx.d.msgs.filter(m => m.kind === "gift" && !m.mine && !seen.includes(m.id));
     if (fresh.length) { try { localStorage.setItem("bourselle-gifts", JSON.stringify(seen.concat(fresh.map(m => m.id)).slice(-100))); } catch (e) {} if (typeof funConfetti === "function") setTimeout(funConfetti, 300); } }
@@ -561,6 +564,68 @@ function chatMsgBind(box, ctx, upd) {
   });
 }
 // Sondage : « On mange où samedi ? » avec 2 à 6 réponses
+// ---------- La note partagée : qui a payé, la part de chacun, « j'ai payé » / « reçu » / « relancer » ----------
+function billPeople(ctx) {
+  return ctx.group ? (ctx.d.members || []).map(x => ({ tag: x.tag, name: x.me ? "Moi" : favFirst(x.name || x.tag) }))
+    : [{ tag: SOC.tag, name: "Moi" }, { tag: ctx.ref.tag, name: favFirst(ctx.name || ctx.ref.tag) }];
+}
+function billForm(f, ctx) {
+  const box = f.querySelector(".dm-sheet"); if (!box || box.querySelector(".dm-billform")) return;
+  const people = billPeople(ctx).filter(p => p.tag); let payer = SOC.tag; const forWho = new Set(people.map(p => p.tag));
+  const wrap = document.createElement("div"); wrap.className = "dm-billform card";
+  wrap.innerHTML = `<b>🧾 Partager la note</b>
+    <input class="field" id="blAmt" inputmode="decimal" placeholder="Montant total (ex. 92,40)">
+    <input class="field" id="blTitle" maxlength="60" placeholder="Pour quoi ? (ex. Pizzeria Da Luigi)">
+    <span class="lbl">Qui a payé ?</span><div class="chips" id="blPay">${people.map(p => `<button type="button" class="chip" data-p="${esc(p.tag)}" aria-pressed="${p.tag === payer}">${esc(p.name)}</button>`).join("")}</div>
+    <span class="lbl">Entre qui ?</span><div class="chips" id="blFor">${people.map(p => `<button type="button" class="chip" data-w="${esc(p.tag)}" aria-pressed="true">${esc(p.name)}</button>`).join("")}</div>
+    <p class="hint" id="blPer" style="margin:6px 0 0"></p>
+    <div class="dm-cta"><button type="button" class="btn primary" id="blGo">Envoyer</button><button type="button" class="btn" id="blNo">Annuler</button></div>`;
+  box.querySelector(".dm-in").before(wrap); box.querySelector(".dm-tools").hidden = true; wrap.querySelector("#blAmt").focus();
+  const cur = typeof baseCurrency === "function" ? baseCurrency() : "EUR";
+  const per = () => { const v = parseAmount(wrap.querySelector("#blAmt").value), n = new Set([...forWho, payer]).size; wrap.querySelector("#blPer").textContent = v > 0 && n > 1 ? `${n} parts de ${ensMoney(Math.round(v / n * 100) / 100, cur)}` : ""; };
+  wrap.querySelector("#blAmt").oninput = per;
+  wrap.querySelectorAll("#blPay [data-p]").forEach(b => b.onclick = () => { payer = b.dataset.p; wrap.querySelectorAll("#blPay [data-p]").forEach(x => x.setAttribute("aria-pressed", x === b)); per(); });
+  wrap.querySelectorAll("#blFor [data-w]").forEach(b => b.onclick = () => { const t = b.dataset.w; forWho.has(t) ? forWho.delete(t) : forWho.add(t); b.setAttribute("aria-pressed", forWho.has(t)); per(); });
+  const close = () => { wrap.remove(); box.querySelector(".dm-tools").hidden = false; };
+  wrap.querySelector("#blNo").onclick = close;
+  wrap.querySelector("#blGo").onclick = async () => {
+    const total = parseAmount(wrap.querySelector("#blAmt").value); if (!(total > 0)) { toast("Indique le montant de la note"); return; }
+    if (new Set([...forWho, payer]).size < 2) { toast("Choisis au moins deux personnes"); return; }
+    try { await ctx.post({ bill: { total, cur, payer, with: [...forWho], title: wrap.querySelector("#blTitle").value.trim() } }); close(); toast("🧾 Note partagée"); } catch (e) { toast(e.message); }
+  };
+}
+function billMsgHTML(m, ctx, whoTag) {
+  const bl = m.bill || {}, me = SOC.tag, parts = Object.entries(bl.parts || {}), iPaid = bl.payer === me, done = parts.filter(([, p]) => p.st === "ok").length;
+  const rows = parts.map(([t, p]) => {
+    const st = p.st === "ok" ? `<span class="bl-st ok">✓ ${t === bl.payer ? "a payé" : "réglé"}</span>` : p.st === "paid" ? `<span class="bl-st paid">💸 dit avoir payé</span>` : `<span class="bl-st">à régler</span>`;
+    const acts = t === bl.payer ? "" : iPaid ? (p.st === "ok" ? `<button type="button" class="linkbtn" data-bl="billok" data-bt="${esc(t)}">Annuler</button>` : `<button type="button" class="btn" data-bl="billok" data-bt="${esc(t)}">Reçu ✓</button><button type="button" class="linkbtn" data-bl="billremind" data-bt="${esc(t)}">Relancer</button>`)
+      : t === me && p.st !== "ok" ? `${p.st !== "paid" ? `<button type="button" class="btn primary" data-blpay="${esc(m.id)}">Payer ${esc(bl.payerName)}</button><button type="button" class="btn" data-bl="billpaid" data-bt="${esc(t)}">J'ai payé</button>` : ""}` : "";
+    return `<div class="bl-row${t === me ? " me" : ""}"><span><b>${esc(t === me ? "Toi" : p.name)}</b> ${esc(ensMoney(p.amt, bl.cur))}</span>${st}${acts ? `<div class="bl-acts">${acts}</div>` : ""}</div>`;
+  }).join("");
+  const mine = (bl.parts || {})[me];
+  return `<div class="dm-m ${m.mine ? "me" : ""}" data-from="${esc(m.from || "")}">${whoTag}<div class="dm-card dm-bill" data-bill="${esc(m.id)}">
+    <div class="bl-h"><b>🧾 ${esc(bl.title || "La note")}</b><span class="bl-tot">${esc(ensMoney(bl.total, bl.cur))}</span></div>
+    <small class="hint">Payée par ${esc(iPaid ? "toi" : bl.payerName)} · ${parts.length} parts${mine && !iPaid ? ` · <b>ta part : ${esc(ensMoney(mine.amt, bl.cur))}</b>` : ""}</small>
+    <div class="act-bar"><i style="width:${Math.round(done / Math.max(1, parts.length) * 100)}%"></i></div><small class="hint">${done} sur ${parts.length} réglé${done > 1 ? "s" : ""}</small>
+    ${rows}</div><small class="dm-t">${esc(dmTime(m.at))}</small></div>`;
+}
+function billBind(box, ctx) {
+  box.querySelectorAll("[data-billask]").forEach(b => b.onclick = () => billForm(box.closest(".dm-sheet").parentNode, ctx));
+  box.querySelectorAll(".dm-bill[data-bill]").forEach(card => {
+    const mid = card.dataset.bill, m = ctx.d.msgs.find(x => x.id === mid); if (!m) return;
+    card.querySelectorAll("[data-bl]").forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await ctx.post({ action: b.dataset.bl, mid, tag: b.dataset.bt }); if (b.dataset.bl === "billremind") toast("Rappel envoyé"); } catch (e) { toast(e.message); b.disabled = false; }
+    });
+    card.querySelectorAll("[data-blpay]").forEach(b => b.onclick = async () => {
+      const bl = m.bill, pt = bl.parts[SOC.tag]; let pay = null;
+      try { pay = (await ctx.raw({ action: "payinfo", tag: bl.payer })).pay; } catch (e) {}
+      const back = () => setTimeout(() => ctx.group ? gcOpen(ctx.ref.gid) : dmOpen(ctx.ref.tag, ctx.name), 250);
+      const done = async () => { try { await ctx.raw({ action: "billpaid", mid }); toast(`💸 ${bl.payerName} est prévenu·e`); } catch (e) { toast(e.message); } back(); };
+      if (pay) showPay(pay, pt.amt, bl.title || "Note partagée", bl.payerName, done); else toast(`${bl.payerName} n'a pas encore indiqué ses moyens de paiement : paie comme d'habitude, puis touche « J'ai payé »`);
+    });
+  });
+}
 function pollForm(f, post) {
   const box = f.querySelector(".dm-sheet"); if (!box || box.querySelector(".dm-pollform")) return;
   const wrap = document.createElement("div"); wrap.className = "dm-pollform card";

@@ -52,6 +52,16 @@
   .ph-view { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.88); display: grid; place-items: center; padding: 16px; }
   .ph-view img { max-width: 100%; max-height: 100%; border-radius: 8px; }
 .gp-ok{font-size:1.1rem;font-weight:800;color:#1f8a5b;margin:0 0 4px}
+  .op-hero { height: 170px; border-radius: 22px; background: linear-gradient(135deg, #ff9a5a, #e8553d); display: flex; align-items: center; justify-content: center; position: relative; font-size: 80px; }
+  .op-tag { position: absolute; left: 14px; bottom: 12px; background: #f2b928; color: #3a2c00; font-size: 1rem; border-radius: 10px; padding: 5px 10px; }
+  .op-h { margin: 0 0 4px; font-size: 1.4rem; }
+  .op-by { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: .92rem; }
+  .op-avs { display: flex; } .op-avs i { width: 28px; height: 28px; border-radius: 50%; color: #fff; font-style: normal; font-weight: 700; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; margin-left: -7px; } .op-avs i:first-child { margin-left: 0; }
+  .op-tiers { display: flex; justify-content: space-around; margin: 14px 0 6px; } .op-t { text-align: center; font-size: .8rem; color: var(--muted); }
+  .op-t span { display: flex; width: 44px; height: 44px; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; background: #eef1f4; margin: 0 auto 4px; color: var(--muted); }
+  .op-t.ok span { background: #1f8a5b; color: #fff; } .op-t.next span { background: #f2b928; color: #3a2c00; box-shadow: 0 0 0 4px rgba(242,185,40,.3); } .op-t.next small { font-weight: 800; color: var(--ink); }
+  .op-hint { background: #fff6dc; border-radius: 12px; padding: 10px 12px; font-size: .9rem; margin: 8px 0 0; }
+  .op-go { display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; font-size: 1.1rem; padding: 14px; margin-top: 14px; border-radius: 14px; }
   .pay-pick.pm-pp { border-color: #0070ba; background: #eef6fc; } .pay-pick.pm-pp b { color: #0070ba; }
   .pay-pick.pm-wero { border-color: #f5c400; background: #fff8d6; } .pay-pick.pm-wero b { color: #8a6d00; }
   .pay-pick.pm-rev { border-color: #191c1f; }
@@ -89,6 +99,15 @@
     "Commentaires": "Comments", "Aucun commentaire.": "No comments yet.", "Écrire un commentaire…": "Write a comment…", "Envoyer": "Send", "Ville (si vous avez une boutique)": "City (if you have a shop)", "ex. Lyon": "e.g. Lyon", "‹ Retour": "‹ Back", "ticket": "receipt",
     "Image illisible": "Unreadable image", "Image trop lourde": "Image too large", "Photo du ticket (facultatif)": "Receipt photo (optional)", "Chargement…": "Loading…", "Pour payer {x}": "To pay {x}", "Envoyé par {x}": "Sent by {x}",
   };
+  Object.assign(D, { "Valider un client": "Validate a customer", "Scannez le QR code du client avec l'appareil photo, ou tapez ici le code à 6 chiffres qu'il vous montre.": "Scan the customer's QR code with your camera, or type the 6-digit code they show you.", "Valider": "Validate", "Validé": "Validated",
+    "Code de votre commerce (à taper après un scan) :": "Your shop code (to type after a scan):", "Clients venus avec Bourselle": "Customers who came with Bourselle", "personnes au total": "people in total", "ces 30 derniers jours": "last 30 days", "Derniers passages": "Latest visits", "Groupe de": "Group of",
+    "Les clients validés apparaîtront ici.": "Validated customers will show up here.", "Modifier mon offre": "Edit my offer", "Titre": "Title", "Description": "Description", "Mettre l'offre en pause": "Pause the offer", "Enregistrer": "Save", "en pause": "paused", "Offre enregistrée": "Offer saved",
+    "Ce bon plan n'est plus disponible.": "This deal is no longer available.", "jusqu'à": "up to", "jusqu'au": "until", "t'invite": "invites you", "partants": "in", "partant": "in", "encore {x} j": "{x} days left", "te partage ce bon plan": "shares this deal with you",
+    "Plus que {x}": "Only {x} more", "personnes": "people", "personne": "person", "pour passer à": "to reach", "pour tout le groupe": "for the whole group", "débloqué pour le groupe": "unlocked for the group", "Le délai de ce groupe est passé, mais tu peux lancer le tien.": "This group's deadline has passed, but you can start your own.",
+    "J'y vais aussi": "I'm in too", "Ça m'intéresse": "I'm interested", "En 10 secondes avec Google ou Microsoft · gratuit": "In 10 seconds with Google or Microsoft · free", "Bourselle, les bons plans entre proches": "Bourselle, deals among friends",
+    "Trouvez un bon plan, invitez vos proches, plus vous êtes nombreux moins c'est cher, et la note se partage toute seule après.": "Find a deal, invite your people: the more you are, the cheaper it gets, and the bill splits itself afterwards.",
+    "Pass Bourselle": "Bourselle pass", "Groupe de {x} personnes": "Group of {x} people", "code": "code", "Déjà validé": "Already validated", "Ce pass a expiré.": "This pass has expired.", "Code de votre commerce": "Your shop code", "Code inconnu ou expiré.": "Unknown or expired code.",
+    "Le code de votre commerce se trouve dans votre espace commerçant. Une fois validé, ce pass ne peut plus resservir.": "Your shop code is in your merchant space. Once validated, this pass can't be used again.", "Code à 6 chiffres": "6-digit code" });
   const t = (s, x) => { let r = EN && D[s] ? D[s] : s; return x != null ? r.replace("{x}", x) : r; };
   document.documentElement.lang = EN ? "en" : "fr";
   const API = ((window.APP_CONFIG || {}).plus || {}).api || "";
@@ -181,7 +200,23 @@
     const draw = j => {
       const o = j.offer, l = j.bookings.slice().sort((a, b) => (a.st !== "pending") - (b.st !== "pending") || (a.date + a.time).localeCompare(b.date + b.time));
       document.title = t("Réservations") + " · " + o.partner;
-      main.innerHTML = top + `<div class="gp-hero"><div class="cap">${esc(t("Espace commerçant"))}</div><h1>${esc(o.emoji || "")} ${esc(o.partner)}</h1><div class="cap">${esc(o.title)}</div></div>
+      try { if (j.pin) localStorage.setItem("bourselle-mpin", j.pin); } catch (e) {}
+      const VT = j.valTotal || { n: 0, people: 0, month: 0 };
+      main.innerHTML = top + `<div class="gp-hero"><div class="cap">${esc(t("Espace commerçant"))}</div><h1>${esc(o.emoji || "")} ${esc(o.partner)}</h1><div class="cap">${esc(o.title)}${o.status === "off" ? " · " + esc(t("en pause")) : ""}</div></div>
+        <div class="card"><h2>${esc(t("Valider un client"))}</h2>
+          <p class="hint" style="margin:0 0 8px">${esc(t("Scannez le QR code du client avec l'appareil photo, ou tapez ici le code à 6 chiffres qu'il vous montre."))}</p>
+          <div class="gq-in"><input id="mvCode" inputmode="numeric" maxlength="7" placeholder="123 456"><button class="btn primary" id="mvGo">${esc(t("Valider"))}</button></div>
+          <div id="mvRes"></div>
+          <p class="hint" style="margin:10px 0 0">${esc(t("Code de votre commerce (à taper après un scan) :"))} <b class="num" style="font-size:1.1rem;letter-spacing:.08em">${esc((j.pin || "").replace(/(\d{3})(\d{3})/, "$1 $2"))}</b></p></div>
+        <div class="card"><h2>${esc(t("Clients venus avec Bourselle"))}</h2>
+          <div class="gp-tiles"><div><b>${VT.people}</b><small>${esc(t("personnes au total"))}</small></div><div><b>${VT.month}</b><small>${esc(t("ces 30 derniers jours"))}</small></div></div>
+          ${(j.vals || []).length ? `<h3 style="margin:12px 0 6px;font-size:.95rem">${esc(t("Derniers passages"))}</h3>${j.vals.slice(0, 10).map(x => `<div class="gp-row"><div><b>${esc(x.group ? t("Groupe de") + " " + x.name : x.name)}</b><small>${esc(new Date(x.at).toLocaleString(EN ? "en-GB" : "fr-FR", { dateStyle: "short", timeStyle: "short" }))}</small></div><div>${x.n} ${esc(t(x.n > 1 ? "pers." : "pers."))}${x.pct ? ` · -${x.pct} %` : ""}</div></div>`).join("")}` : `<p class="hint" style="margin:8px 0 0">${esc(t("Les clients validés apparaîtront ici."))}</p>`}</div>
+        <details class="card" id="mEdit"><summary style="font-weight:700;cursor:pointer">${esc(t("Modifier mon offre"))}</summary>
+          <label for="meTitle">${esc(t("Titre"))}</label><input id="meTitle" maxlength="100" value="${esc(o.title)}">
+          <label for="meDesc">${esc(t("Description"))}</label><textarea id="meDesc" rows="3" maxlength="800">${esc(o.desc || "")}</textarea>
+          ${o.kind === "group" ? `<label>${esc(t("Paliers : nombre de personnes et réduction"))}</label>${[0, 1, 2].map(i => { const ti = (o.tiers || [])[i] || {}; return `<div style="display:flex;gap:6px;margin-bottom:6px"><input data-en="${i}" inputmode="numeric" value="${ti.n || ""}" placeholder="${esc(t("pers."))}"><input data-ep="${i}" inputmode="decimal" value="${ti.pct || ""}" placeholder="%"></div>`; }).join("")}` : ""}
+          <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" id="meOff" style="width:auto"${o.status === "off" ? " checked" : ""}> ${esc(t("Mettre l'offre en pause"))}</label>
+          <button class="btn primary" id="meGo" style="width:100%;margin-top:10px">${esc(t("Enregistrer"))}</button></details>
         ${(() => { const S = j.stats || { weeks: [], total: {} }, mx = Math.max(1, ...S.weeks.map(w => w.v || 0)), T = S.total || {};
           return `<div class="card"><h2>${esc(t("Vos résultats"))}</h2>
           <div class="gp-tiles"><div><b>${T.v || 0}</b><small>${esc(t("vues"))}</small></div><div><b>${T.c || 0}</b><small>${esc(t("clics vers votre site"))}</small></div><div><b>${T.j || 0}</b><small>${esc(t("personnes partantes"))}</small></div><div><b>${T.b || 0}</b><small>${esc(t("réservations"))}</small></div></div>
@@ -197,8 +232,62 @@
       main.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => act(b.dataset.ok, "ok"));
       main.querySelectorAll("[data-no]").forEach(b => b.onclick = () => act(b.dataset.no, "no"));
       $("mRef").onclick = async () => { try { draw(await api(path)); } catch (e) { toast(e.message); } };
+      $("mvGo").onclick = async () => {
+        const code = $("mvCode").value.replace(/\D/g, ""), out = $("mvRes"); if (code.length !== 6) { toast("Code à 6 chiffres"); return; }
+        try { const r = (await api(path, { action: "validate", code })).validated; out.innerHTML = `<p class="gp-ok">✓ ${esc(t("Validé"))} : ${r.n} ${esc(t(r.n > 1 ? "personnes" : "personne"))}${r.pct ? ` · -${r.pct} %` : ""}</p>`; $("mvCode").value = ""; setTimeout(async () => { try { draw(await api(path)); } catch (e) {} }, 1800); }
+        catch (e) { out.innerHTML = `<p class="neg" style="margin:8px 0 0">${esc(e.message)}</p>`; }
+      };
+      $("meGo").onclick = async () => {
+        const tiers = [0, 1, 2].map(i => { const n = main.querySelector(`[data-en="${i}"]`), p2 = main.querySelector(`[data-ep="${i}"]`); return n ? { n: parseInt(n.value, 10), pct: Number(String(p2.value).replace(",", ".")) } : null; }).filter(x => x && x.n >= 2 && x.pct > 0);
+        try { await api(path, { action: "edit", title: $("meTitle").value, desc: $("meDesc").value, ...(tiers.length ? { tiers } : {}), status: $("meOff").checked ? "off" : "on" }); toast("Offre enregistrée"); draw(await api(path)); } catch (e) { toast(e.message); }
+      };
     };
     try { draw(await api(path)); } catch (e) { fail(e.status === 404 ? "Ce lien commerçant n'est plus valable." : "Connexion impossible. Réessaie dans un instant."); }
+  }
+  // ---------- Un bon plan reçu par lien (WhatsApp, SMS…) : #o=offre&s=groupe.clé&r=tag, sans compte ----------
+  async function offerPage() {
+    const id = hash.get("o"), s = hash.get("s") || "", r = hash.get("r") || "";
+    let j; try { j = await api("/b/pub/" + id + "?s=" + encodeURIComponent(s) + "&r=" + encodeURIComponent(r)); } catch (e) { return fail(e.status === 404 ? "Ce bon plan n'est plus disponible." : "Connexion impossible. Réessaie dans un instant."); }
+    const o = j.offer, sq = j.squad, tiers = (o.tiers || []).slice().sort((a, b) => a.n - b.n), best = tiers.reduce((m, x) => Math.max(m, x.pct), 0);
+    const have = sq ? sq.in : o.count, goal = sq ? (tiers.find(x => x.n >= sq.n) || tiers[tiers.length - 1]) : null;
+    const next = sq ? (have < sq.n ? goal : null) : tiers.find(x => have < x.n), cur = sq ? (have >= sq.n ? goal : null) : tiers.filter(x => have >= x.n).pop();
+    document.title = `${o.emoji || "🎁"} ${o.partner} · Bourselle`;
+    const gauge = tiers.length ? `<div class="op-tiers">${tiers.map(x => `<div class="op-t${cur && x.n <= cur.n ? " ok" : next && next.n === x.n ? " next" : ""}"><span>${sq && next && next.n === x.n ? `${have}/${sq.n}` : x.n}</span><small>-${x.pct} %</small></div>`).join("")}</div>
+      ${next ? `<p class="op-hint">🔥 <b>${esc(t("Plus que {x}", (sq ? sq.n : next.n) - have))} ${esc(t((sq ? sq.n : next.n) - have > 1 ? "personnes" : "personne"))}</b> ${esc(t("pour passer à"))} -${next.pct} % ${esc(t("pour tout le groupe"))}</p>` : cur ? `<p class="op-hint">🎉 -${cur.pct} % ${esc(t("débloqué pour le groupe"))}</p>` : ""}` : "";
+    const left = sq && !sq.reached && !sq.expired ? Math.max(0, Math.ceil((sq.deadline - Date.now()) / 864e5)) : 0;
+    main.innerHTML = top + `<div class="op-hero"><span>${esc(o.emoji || "🎁")}</span>${best ? `<b class="op-tag">${esc(t("jusqu'à"))} -${best} %</b>` : ""}</div>
+      <div class="card"><h1 class="op-h">${esc(o.partner)}</h1><p style="margin:0 0 4px;font-weight:600">${esc(o.title)}</p>
+        <p class="hint" style="margin:0">${o.city ? "📍 " + esc(o.city) : ""}${o.rating ? ` · ★ ${String(o.rating.avg).replace(".", ",")} (${o.rating.n})` : ""}${o.until ? ` · ${esc(t("jusqu'au"))} ${esc(fdate(o.until))}` : ""}</p>
+        ${o.desc ? `<p style="margin:10px 0 0">${esc(o.desc)}</p>` : ""}
+        ${sq ? `<div class="op-by"><span class="op-avs">${sq.names.slice(0, 5).map((n, i) => `<i style="background:${["#e86a92", "#5b8def", "#f0a030", "#8a63d2", "#2aa198"][i % 5]}">${esc(n.charAt(0).toUpperCase())}</i>`).join("")}</span><span><b>${esc(j.by || sq.owner)}</b> ${esc(t("t'invite"))} · ${sq.in} ${esc(t(sq.in > 1 ? "partants" : "partant"))}${left ? ` · ${esc(t("encore {x} j", left))}` : ""}</span></div>` : j.by ? `<p class="op-by"><b>${esc(j.by)}</b>&nbsp;${esc(t("te partage ce bon plan"))}</p>` : ""}
+        ${gauge}
+        ${sq && sq.expired ? `<p class="hint">${esc(t("Le délai de ce groupe est passé, mais tu peux lancer le tien."))}</p>` : ""}
+        <a class="btn primary op-go" href="./?offre=${encodeURIComponent(o.id)}${sq && !sq.expired ? "&sq=" + encodeURIComponent(s) : ""}${r ? "&r=" + encodeURIComponent(r) : ""}">🙋 ${esc(t(sq && !sq.expired ? "J'y vais aussi" : "Ça m'intéresse"))}</a>
+        <p class="hint" style="text-align:center;margin:8px 0 0">${esc(t("En 10 secondes avec Google ou Microsoft · gratuit"))}</p></div>
+      <div class="card"><h2>${esc(t("Bourselle, les bons plans entre proches"))}</h2><p class="hint" style="margin:0">${esc(t("Trouvez un bon plan, invitez vos proches, plus vous êtes nombreux moins c'est cher, et la note se partage toute seule après."))}</p></div>`;
+  }
+  // ---------- Le commerçant scanne le pass d'un client : #v=code ----------
+  async function validatePage() {
+    const code = hash.get("v");
+    const draw = async () => {
+      let p; try { p = (await api("/v/" + code)).pass; } catch (e) { return fail(e.status === 404 ? "Code inconnu ou expiré." : "Connexion impossible. Réessaie dans un instant."); }
+      let pin = ""; try { pin = localStorage.getItem("bourselle-mpin") || ""; } catch (e) {}
+      document.title = t("Valider") + " · " + p.partner;
+      main.innerHTML = top + `<div class="gp-hero"><div class="cap">${esc(t("Pass Bourselle"))}</div><h1>${esc(p.emoji)} ${esc(p.partner)}</h1><div class="cap">${esc(p.title)}</div>
+          ${p.pct ? `<div class="big">-${p.pct} %</div>` : ""}<div class="cap">${p.n > 1 ? esc(t("Groupe de {x} personnes", p.n)) + " · " + esc(p.names.join(", ")) : esc(p.names[0] || p.owner)}${p.label ? " · " + esc(p.label) : ""}${p.promo ? " · " + esc(t("code")) + " " + esc(p.promo) : ""}</div></div>
+        <div class="card" id="vBox">${p.used ? `<p class="gp-ok">✓ ${esc(t("Déjà validé"))}</p><p class="hint" style="margin:0">${esc(new Date(p.used).toLocaleString(EN ? "en-GB" : "fr-FR", { dateStyle: "short", timeStyle: "short" }))}</p>`
+          : p.expired ? `<p class="neg">${esc(t("Ce pass a expiré."))}</p>`
+          : `<label for="vPin">${esc(t("Code de votre commerce"))}</label><input id="vPin" inputmode="numeric" maxlength="7" value="${esc(pin)}" placeholder="••••••">
+             <button class="btn primary gq-go" id="vGo" style="margin-top:10px">✓ ${esc(t("Valider"))}${p.pct ? ` -${p.pct} %` : ""}</button>
+             <p class="hint" style="margin:8px 0 0">${esc(t("Le code de votre commerce se trouve dans votre espace commerçant. Une fois validé, ce pass ne peut plus resservir."))}</p>`}</div>`;
+      const go = $("vGo"); if (go) go.onclick = async () => {
+        const v = $("vPin").value.replace(/\D/g, ""); if (v.length !== 6) { toast("Code à 6 chiffres"); return; } go.disabled = true;
+        try { const r = (await api("/v/" + code, { pin: v })).validated; try { localStorage.setItem("bourselle-mpin", v); } catch (e) {}
+          $("vBox").innerHTML = `<p class="gp-ok" style="font-size:1.6rem">✓ ${esc(t("Validé"))}</p><p style="margin:0">${r.n} ${esc(t(r.n > 1 ? "personnes" : "personne"))}${r.pct ? ` · <b>-${r.pct} %</b>` : ""}${r.label ? " · " + esc(r.label) : ""}</p>`; }
+        catch (e) { go.disabled = false; toast(e.message); }
+      };
+    };
+    draw();
   }
   // ---------- Devenir partenaire : #partenaire ----------
   function partnerPage() {
@@ -450,7 +539,7 @@
     try { show(await api("/d/" + id)); } catch (e) { fail(e.status === 404 ? "Ce lien n'est plus valable." : "Connexion impossible. Réessaie dans un instant."); }
   }
   $("gpLoad").textContent = t("Chargement…");
-  if (hash.get("c") && !hash.get("p")) guestChatPage(); else if (hash.get("m") && !hash.get("d")) merchantPage(); else if (hash.has("partenaire")) partnerPage(); else if (hash.get("u")) profilePage(); else if (hash.get("q")) reqPage(); else if (hash.get("j")) confirmPage(); else if (hash.get("p")) payPage(); else if (hash.get("d")) dealPage(hash.get("d")); else if (tok) load(); else fail("Ce lien n'est plus valable.");
+  if (hash.get("o")) offerPage(); else if (hash.get("v")) validatePage(); else if (hash.get("c") && !hash.get("p")) guestChatPage(); else if (hash.get("m") && !hash.get("d")) merchantPage(); else if (hash.has("partenaire")) partnerPage(); else if (hash.get("u")) profilePage(); else if (hash.get("q")) reqPage(); else if (hash.get("j")) confirmPage(); else if (hash.get("p")) payPage(); else if (hash.get("d")) dealPage(hash.get("d")); else if (tok) load(); else fail("Ce lien n'est plus valable.");
   window.addEventListener("hashchange", () => location.reload());
 })();
 </script>
