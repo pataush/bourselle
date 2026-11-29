@@ -48,12 +48,12 @@ function obSaveStep() {
 function obApplyMoney() {
   settings.firstName = OB.name.slice(0, 30);
   if (OB.cur && OB.cur !== settings.currency) { settings.currency = OB.cur; applyCurrency(); }
-  const inc = obNum(OB.inc), b = obBudget(inc, obNum(OB.loyer), obNum(OB.credits), obNum(OB.factures));
-  for (const c of settings.cats) if (c.id in b.cats) c.budget = b.cats[c.id];
+  // Au lancement, tous les budgets restent à 0 : la personne les fixe elle-même (ou avec « ✨ Estimer mes budgets »)
+  const inc = obNum(OB.inc);
   if (inc) settings.income = inc;
 }
 function obPreview() {
-  const inc = obNum(OB.inc); if (!inc) return `<p class="hint ob-prev">Sans revenus indiqués, on part de zéro : tu fixeras tes budgets toi-même.</p>`;
+  const inc = obNum(OB.inc); if (!inc) return `<p class="hint ob-prev">Tes budgets partent de zéro : tu les fixeras toi-même, catégorie par catégorie.</p>`;
   const b = obBudget(inc, obNum(OB.loyer), obNum(OB.credits), obNum(OB.factures));
   if (b.fix >= inc) return `<p class="hint ob-prev warn">Tes charges fixes dépassent tes revenus : on ne prévoit pas de budget pour le reste.</p>`;
   return `<div class="ob-prev"><div><small>Charges fixes</small><b class="num">${esc(fmtCur(b.fix, OB.cur))}</b></div><div><small>Pour vivre</small><b class="num">${esc(fmtCur(b.vivre, OB.cur))}</b></div><div><small>À mettre de côté</small><b class="num">${esc(fmtCur(b.epargne, OB.cur))}</b></div></div>`;
@@ -67,7 +67,7 @@ function obDraw() {
     <label class="lbl" for="obName">Ton prénom</label><input class="field" id="obName" value="${esc(OB.name)}" maxlength="30" autocomplete="given-name" placeholder="Prénom">
     <label class="lbl" for="obCur">Ta devise</label><select class="field" id="obCur">${APP_CURRENCIES.map(([c, l]) => `<option value="${c}"${c === OB.cur ? " selected" : ""}>${esc(c)} · ${esc(l)}</option>`).join("")}</select>
     ${typeof bdObHTML === "function" ? bdObHTML() : ""}`;
-  if (k === "money") body = `<div class="ob-ic">💶</div><h2>Ton mois en 4 chiffres</h2><p class="ob-sub">À peu près, ça suffit. On en déduit un budget pour chaque catégorie, que tu pourras ajuster.</p>
+  if (k === "money") body = `<div class="ob-ic">💶</div><h2>Ton mois en 4 chiffres</h2><p class="ob-sub">À peu près, ça suffit. Tes budgets restent à zéro : tu les fixes toi-même ensuite.</p>
     ${money("inc", "Ce que tu gagnes par mois (net)", "ex. 1 800")}${money("loyer", "Loyer ou crédit immobilier", "0")}${money("credits", "Autres crédits", "0")}${money("factures", "Factures fixes (énergie, téléphone, assurances)", "0")}
     <div id="obPrev">${obPreview()}</div>`;
   if (k === "pay") { const p = (typeof SOC !== "undefined" && SOC.pay) || {};

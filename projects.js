@@ -4,7 +4,8 @@
  * au jaune ; quand la personne confirme la réception, elle passe au vert chez moi. Rouge : encore à payer.
  * C'est toujours la personne qui reçoit l'argent qui confirme : sans compte Bourselle, elle le fait avec le lien que je lui envoie. */
 let PROJECTS = (() => { try { return JSON.parse(localStorage.getItem("bourselle-projets") || "[]") || []; } catch (e) { return []; } })();
-let openProject = null;
+let openProject = null, PROJ_HID = [];
+if (typeof HIDDEN !== "undefined") PROJECTS = PROJECTS.filter(p => !p.hid && !HIDDEN.p.some(x => x.id === p.id));
 // Un paiement fait va dans les dépenses (à sa date) ; de l'argent reçu va dans les rentrées. Jamais deux fois (src).
 function autoTx(src, tx) {
   if (allItems().some(x => x.src === src)) return false;
@@ -12,10 +13,13 @@ function autoTx(src, tx) {
 }
 const incomeCat = () => settings.rentree.find(x => /rembourse|refund/i.test(x)) || settings.rentree[settings.rentree.length - 1] || settings.rentree[0];
 const projSave = () => { try { localStorage.setItem("bourselle-projets", JSON.stringify(PROJECTS.slice(0, 80))); } catch (e) {} };
-function projPut(pj) { const i = PROJECTS.findIndex(x => x.id === pj.id); if (i >= 0) PROJECTS[i] = pj; else PROJECTS.unshift(pj); projSave(); }
+function projPut(pj) {
+  if (pj.hid) { PROJECTS = PROJECTS.filter(x => x.id !== pj.id); PROJ_HID = PROJ_HID.filter(x => x.id !== pj.id).concat([pj]); projSave(); return; }
+  PROJ_HID = PROJ_HID.filter(x => x.id !== pj.id);
+  const i = PROJECTS.findIndex(x => x.id === pj.id); if (i >= 0) PROJECTS[i] = pj; else PROJECTS.unshift(pj); projSave(); }
 async function projRefresh() {
   if (typeof socOn !== "function" || !socOn()) return;
-  try { const j = await socApi("/projects"); PROJECTS = j.projects || []; projSave(); if (tab === "accueil" && !openDeal) render(); } catch (e) {}
+  try { const j = await socApi("/projects"); PROJ_HID = (j.projects || []).filter(p => p.hid); PROJECTS = hideSplit("p", j.projects, p => p.hid, p => p.title); projSave(); if (tab === "accueil" && !openDeal) render(); } catch (e) {}
 }
 const PJ_ST = { due: ["À payer", "due"], sent: ["Paiement envoyé", "sent"], ok: ["Reçu ✓", "ok"] };
 const pjMoney = (v, cur) => dealMoney(v, cur);
@@ -55,7 +59,7 @@ async function projAct(id, body, msg) {
 }
 function showProject(id) { openProject = id; if (typeof openDeal !== "undefined") openDeal = null; if (tab !== "accueil") switchTab("accueil"); else render(); window.scrollTo(0, 0); projRefresh(); }
 function renderProject() {
-  const pj = PROJECTS.find(x => x.id === openProject);
+  const pj = PROJECTS.find(x => x.id === openProject) || PROJ_HID.find(x => x.id === openProject);
   if (!pj) { openProject = null; return renderAccueil(); }
   const st = pjStats(pj), owner = pj.role === "owner";
   document.getElementById("periodLabel").textContent = owner ? "Paiement à faire" : "On te doit";
@@ -80,7 +84,10 @@ function renderProject() {
   if (owner) h += `<div class="acts"><button type="button" class="btn" id="pjRen">Renommer</button><button type="button" class="btn danger" id="pjDel">Supprimer ce paiement</button></div>
     <p class="hint" style="text-align:center;margin:4px 0 0">Rouge : à payer · jaune : paiement envoyé · vert : réception confirmée par la personne. Chacune ne voit que ce que tu lui dois.</p>`;
   else h += `<p class="hint" style="text-align:center;margin:4px 0 0">${esc(pj.ownerName || "@" + pj.owner)} suit ce paiement. Quand tu as reçu l'argent, confirme-le : la ligne passera au vert chez lui.</p>`;
+  if (typeof hideBarHTML === "function") h += hideBarHTML("p", !!pj.hid);
   view.innerHTML = h;
+  { const b = view.querySelector("[data-hide]"); if (b) b.onclick = () => hideAsk("p", pj, { done: () => { openProject = null; projRefresh(); render(); } }); }
+  { const b = view.querySelector("[data-unhide]"); if (b) b.onclick = () => hideUndo("p", pj.id, () => projRefresh()); }
   document.getElementById("pjBack").onclick = () => { openProject = null; render(); window.scrollTo(0, 0); };
   view.querySelectorAll("[data-act]").forEach(b => b.onclick = () => projAct(pj.id, { action: b.dataset.act, lid: b.dataset.lid }, b.dataset.act === "ok" ? "Réception confirmée ✓" : null));
   view.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => payLine(pj, b.dataset.pay));

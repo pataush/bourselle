@@ -56,7 +56,8 @@ async function socRefresh() {
   if (!socOn() || socBusy) return; socBusy = true;
   try {
     const j = await socApi("/claims");
-    SOC.tag = j.tag || SOC.tag; SOC.in = j.in || []; SOC.out = j.out || []; SOC.loaded = true; SOC.err = ""; SOC.quota = j.quota || SOC.quota;
+    SOC.tag = j.tag || SOC.tag; SOC.in = j.in || []; SOC.out = j.out || [];
+    if (typeof hideSplit === "function") { const isH = c => c.hid; hideSplit("c", SOC.in.concat(SOC.out), isH, c => c.name || "@" + (c.from === SOC.tag ? c.to : c.from)); SOC.in = SOC.in.filter(c => !isH(c)); SOC.out = SOC.out.filter(c => !isH(c)); hideDebtBack(); } SOC.loaded = true; SOC.err = ""; SOC.quota = j.quota || SOC.quota;
     if (typeof driveRootName === "function") driveRootName(SOC.tag);
     const changed = socMerge();
     try { await socPullGroups(); await socPushGroups(); } catch (e) {}
@@ -395,12 +396,15 @@ async function socPushGroups() {
 async function socPullGroups() {
   const j = await socApi("/groups");
   const seen = new Set(); let changed = false;
+  const hidG = [];
   for (const r of j.groups || []) {
     seen.add(r.id);
+    if (r.hid && !r.deleted) { hidG.push(r); if (groups[r.id]) { delete groups[r.id]; changed = true; if (openGroup === r.id) openGroup = null; } continue; }
     if (r.deleted) { if (groups[r.id]) { toast(`Le groupe « ${groups[r.id].name} » a été supprimé par @${r.owner}`); delete groups[r.id]; changed = true; } continue; }
     const isNew = !groups[r.id];
-    if (socMergeGroup(r.id, r)) { changed = true; groups[r.id]._sent = socSig(groups[r.id]); if (isNew) toast(`@${r.owner} t'a ajouté au groupe « ${r.name} »`); }
+    if (socMergeGroup(r.id, r)) { changed = true; groups[r.id]._sent = socSig(groups[r.id]); if (isNew && !(typeof hideUndo !== "undefined" && hideUndo.back === r.id)) toast(`@${r.owner} t'a ajouté au groupe « ${r.name} »`); }
   }
+  if (typeof hideSplit === "function") hideSplit("g", hidG, () => true, r => r.name);
   for (const [id, g] of Object.entries(groups)) if (g.shared && !socIOwn(g) && !seen.has(id)) { toast(`Tu ne fais plus partie du groupe « ${g.name} »`); delete groups[id]; changed = true; }
   if (changed) { scheduleSave(); if (tab === "partage") render(); }
 }

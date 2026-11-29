@@ -16,7 +16,7 @@ async function ensRefresh() {
   if (!ensRefresh.claimed) { ensRefresh.claimed = true; claimPending(); }
   try {
     const [d, a] = await Promise.all([socApi("/dm"), socApi("/acts")]);
-    DMS = d.threads || []; ACTS = a.acts || [];
+    DMS = d.threads || []; ACTS = typeof hideSplit === "function" ? hideSplit("a", a.acts, x => x.hid, x => x.title) : a.acts || [];
     // Nouveaux messages : un petit mot tout de suite (en plus de la notification sur le téléphone)
     const fresh = DMS.filter(t => t.unread && !dmSeen.has(chatKey(t) + ":" + t.last.id) && !document.querySelector(`.dm-sheet[data-chat="${chatKey(t)}"]`));
     if (fresh.length) {
@@ -748,6 +748,9 @@ async function actOpen(id) {
     <div class="act-foot">${a.owner ? `<button type="button" class="linkbtn" id="acEdit">Modifier</button><button type="button" class="linkbtn" id="acDone">Terminer</button><button type="button" class="linkbtn" id="acDel" style="color:var(--bad)">Annuler l'activité</button>` : me.st !== "ok" ? `<button type="button" class="linkbtn" id="acLeave" style="color:var(--bad)">Ne plus participer</button>` : ""}</div></div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
   { const c = f.querySelector("#acChat"); c.scrollTop = c.scrollHeight; }
+  if (typeof hideBarHTML === "function") { const hb = document.createElement("div"); hb.innerHTML = hideBarHTML("a", !!a.hid); f.querySelector(".act-sheet").append(hb);
+    { const b = hb.querySelector("[data-hide]"); if (b) b.onclick = () => { closeForm(); setTimeout(() => hideAsk("a", a, { done: () => { ACTS = ACTS.filter(x => x.id !== id); render(); } }), 220); }; }
+    { const b = hb.querySelector("[data-unhide]"); if (b) b.onclick = () => { closeForm(); hideUndo("a", id, () => { ensRefresh(); render(); }); }; } }
   const on = (s, fn) => { const b = f.querySelector(s); if (b) b.onclick = fn; };
   on("#acPay", () => { closeForm(); setTimeout(() => actPay(a), 220); });
   f.querySelectorAll("[data-acok]").forEach(b => b.onclick = async () => { const r = await actCall(id, { action: "received", mid: b.dataset.acok }); if (r) { toast("Part reçue ✓"); reopen(); render(); } });

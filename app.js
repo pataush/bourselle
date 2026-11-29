@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "188";
+const APP_VERSION = "189";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -2051,7 +2051,7 @@ function renderDettes() {
       ${pays.slice(0, 3).map(p => `<div class="pay"><span>${esc(frDate(p.date))}</span><span class="num">${x.kind === "medoit" ? "reçu" : "versé"} ${esc(debtFmt(x, Number(p.amount), true))}</span></div>`).join("")}${pays.length > 3 ? `<div class="pay"><span>+ ${pays.length - 3} autres remboursements</span><span></span></div>` : ""}
       <div class="acts">${!c.done ? `<button class="btn primary" data-a="pay" data-id="${esc(x.id)}">${x.kind === "medoit" ? "J'ai reçu un remboursement" : x.kind === "credit" ? "Remboursement anticipé" : "J'ai remboursé"}</button>` : ""}
         <button class="btn" data-a="edit" data-id="${esc(x.id)}">Modifier</button>
-        <button class="btn" data-a="close" data-id="${esc(x.id)}">${x.closed ? "Rouvrir" : "Marquer soldée"}</button></div></div>`;
+        <button class="btn" data-a="close" data-id="${esc(x.id)}">${x.closed ? "Rouvrir" : "Marquer soldée"}</button>${x.claim && typeof hideDebt === "function" ? `<button class="linkbtn" data-a="hide" data-id="${esc(x.id)}">🙈 Retirer de mon budget</button>` : ""}</div></div>`;
   };
   const section = (l, title, col) => l.length ? `<div class="sec-h"><span class="sw" style="background:${col}"></span>${title} <small class="hint">(${l.length})</small></div><div class="gar-list">${l.map(card).join("")}</div>` : "";
   if (!list.length && !(typeof PROJECTS !== "undefined" && PROJECTS.length)) html += `<div class="card"><div class="empty">Aucune dette enregistrée.<br>Appuie sur + pour ajouter un crédit, de l'argent que tu dois ou qu'on te doit.</div></div>`;
@@ -2062,6 +2062,7 @@ function renderDettes() {
     html += section(list.filter(x => x.c.done), "Soldées", "var(--good)");
   }
   html += `<p class="hint" style="text-align:center;margin:4px 0 0">Pour un crédit, le reste dû est estimé à partir de la mensualité, du taux et des échéances passées. Le tableau d'amortissement de ta banque fait foi.</p>`;
+  if (typeof hideLinkHTML === "function") html += hideLinkHTML();
   view.innerHTML = html;
   if (typeof socBindInbox === "function") socBindInbox();
   if (typeof pushNudgeBind === "function") pushNudgeBind(view);
@@ -2070,6 +2071,7 @@ function renderDettes() {
     const x = list.find(i => i.id === b.dataset.id); if (!x) return;
     if (b.dataset.a === "edit") editDebt(x.id);
     else if (b.dataset.a === "close") { debts[x.id].closed = !x.closed; saveDebts(); render(); }
+    else if (b.dataset.a === "hide") hideDebt(x.id);
     else addPayment(x);
   });
 }
@@ -2617,6 +2619,7 @@ function renderPartage() {
     }
     html += `<button type="button" class="ep-feedlink" id="epFeed"><span>📰 ${featOn("defis") ? "Le fil et les défis d'épargne" : "Le fil de tes proches"}</span><i>›</i></button>`;
   }
+  if (typeof hideLinkHTML === "function") html += hideLinkHTML();
   view.innerHTML = html;
   { const r = document.getElementById("epRemind"); if (r) r.onclick = () => epWho("in"); const g = document.getElementById("epSettle"); if (g) g.onclick = () => epWho("out"); }
   view.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => { epSub = b.dataset.ep; try { localStorage.setItem("bourselle-ep", epSub); } catch (e) {} render(); });
@@ -2763,7 +2766,10 @@ function renderGroup(gid) {
       ? `<div class="pay" style="padding:8px 0"><span>${esc(frDate(e.date))} · ${esc(mName(g, e.from))} a remboursé ${esc(mName(g, e.to))}</span><span class="num">${esc(eur(e.amount))} <button class="btn" data-del="${esc(e.id)}" style="padding:2px 8px;font-size:.72rem">✕</button></span></div>`
       : `<button class="tx" data-exp="${esc(e.id)}"><span class="ic" style="background:#3f8f68">${esc((e.label || "?").slice(0, 2))}</span><span><div class="n">${esc(e.label)}</div><div class="s">${esc(frDate(e.date))} · payé par ${esc(mName(g, e.paidBy))}${e.via === "lien" ? " · via le lien" : ""} · pour ${e.split.length === g.members.length && (!e.mode || e.mode === "equal") ? "tout le monde" : esc(e.split.map(id => e.mode && e.mode !== "equal" ? `${mName(g, id)} ${eur(expShares(e)[id] || 0)}` : mName(g, id)).join(", "))}</div>${geBadges(g, e)}</span><span class="a num out">${esc(eur(e.amount))}</span></button>`).join("")
       : `<div class="empty">Aucune dépense. Appuie sur + pour en ajouter une.</div>`}</div>`;
+  const canHide = typeof hideBarHTML === "function" && typeof socIsShared === "function" && socIsShared(g) && socOn();
+  if (canHide) html += hideBarHTML("g", false);
   view.innerHTML = html;
+  { const b = view.querySelector("[data-hide]"); if (b) b.onclick = () => hideGroup(gid); }
   document.getElementById("gBack").onclick = () => { openGroup = null; render(); };
   document.getElementById("gEdit").onclick = () => editGroup(gid);
   document.getElementById("gShare").onclick = async () => {

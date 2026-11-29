@@ -4,14 +4,19 @@
  * directement de banque à banque, jamais par Bourselle. */
 let DEALS = (() => { try { return JSON.parse(localStorage.getItem("bourselle-deals") || "[]") || []; } catch (e) { return []; } })();
 let openDeal = null, dealState = null;
+let DEALS_HID = [];   // cagnottes que j'ai retirées de mon budget (gardées pour les revoir)
+if (typeof HIDDEN !== "undefined") DEALS = DEALS.filter(d => !(d.you && d.you.hid) && !HIDDEN.d.some(x => x.id === d.id));
 const dealsSave = () => { try { localStorage.setItem("bourselle-deals", JSON.stringify(DEALS.slice(0, 60))); } catch (e) {} };
 const dealLink = id => appBase() + "g.html#d=" + id;
 const dealMoney = (v, cur) => !cur || cur === baseCurrency() ? eur(v) : new Intl.NumberFormat(appLocale(), { style: "currency", currency: cur }).format(v);
 async function dealsRefresh() {
   if (typeof socOn !== "function" || !socOn()) return;
-  try { const j = await socApi("/deals"); DEALS = j.deals || []; dealsSave(); if (tab === "accueil" && !openDeal) render(); } catch (e) {}
+  try { const j = await socApi("/deals"); DEALS_HID = (j.deals || []).filter(d => d.you && d.you.hid); DEALS = hideSplit("d", j.deals, d => d.you && d.you.hid, d => d.title); dealsSave(); if (tab === "accueil" && !openDeal) render(); } catch (e) {}
 }
-function dealPut(d) { const i = DEALS.findIndex(x => x.id === d.id); if (i >= 0) DEALS[i] = d; else DEALS.unshift(d); dealsSave(); }
+function dealPut(d) {
+  if (d.you && d.you.hid) { DEALS = DEALS.filter(x => x.id !== d.id); DEALS_HID = DEALS_HID.filter(x => x.id !== d.id).concat([d]); if (typeof hideNote === "function" && !HIDDEN.d.some(x => x.id === d.id)) hideNote("d", d, true); dealsSave(); return; }
+  DEALS_HID = DEALS_HID.filter(x => x.id !== d.id); if (typeof HIDDEN !== "undefined" && HIDDEN.d.some(x => x.id === d.id)) hideNote("d", d, false);
+  const i = DEALS.findIndex(x => x.id === d.id); if (i >= 0) DEALS[i] = d; else DEALS.unshift(d); dealsSave(); }
 
 // ---------- Accueil ----------
 const HUB_ICONS = {
@@ -96,6 +101,7 @@ function renderAccueil() {
   // Activité
   const act = hubActivity("deals");
   if (act.length) html += actHead() + `<div class="card hub-act">${act.map((e, i) => `<button type="button" class="hub-ev" data-ev="${i}"><span class="hub-ei ${e.ic}">${e.ic === "comment" ? "💬" : hubIcon(e.ic === "group" ? "group" : e.ic)}</span><span><span class="hub-et">${esc(e.t)}</span><small>${esc(e.s)} · ${esc(agoText(e.at))}</small></span></button>`).join("")}</div>`;
+  if (typeof hideLinkHTML === "function") html += hideLinkHTML();
   view.innerHTML = html;
   if (typeof offHubBind === "function") offHubBind(view);
   view.querySelectorAll("[data-hub]").forEach(b => b.onclick = () => ({ proj: () => editProject(), group: () => editGroup(null), achat: () => editDeal(null, "achat"), cagnotte: () => editDeal(null, "cagnotte"), pay: () => editPay() })[b.dataset.hub]());
@@ -128,7 +134,7 @@ function dealCtxBase() {
   return { t: dealT(window.LANG === "en" ? "en" : "fr"), money: dealMoney, fdate: frDate, toast };
 }
 async function showDeal(id) {
-  openDeal = id; if (typeof openProject !== "undefined") openProject = null; dealState = { deal: DEALS.find(d => d.id === id) || null, pay: null };
+  openDeal = id; if (typeof openProject !== "undefined") openProject = null; dealState = { deal: DEALS.find(d => d.id === id) || DEALS_HID.find(d => d.id === id) || null, pay: null };
   if (tab !== "accueil") switchTab("accueil"); else render();
   window.scrollTo(0, 0);
   try { const j = await socApi("/d/" + id); dealState = { deal: j.deal, pay: j.pay, payinfo: j.payinfo }; if (j.deal.you && j.deal.you.role !== "guest") dealPut(j.deal); if (openDeal === id) render(); }
@@ -151,6 +157,7 @@ function renderDeal() {
     onUpdate: r => {
       try {
         const dd = r.deal, me = dd.you && dd.you.pid ? dd.parts[dd.you.pid] : null, amt = p => dd.kind === "achat" ? p.qty * dd.price : p.amount;
+        if (dd.you && dd.you.hid) throw 0;   // retiré de mon budget : rien n'y est ajouté
         if (dd.ton) {
           for (const [key, x] of Object.entries(dd.pays || {})) {
             const [k, pid] = key.split("|"), rd = dd.rounds[+k]; if (!rd) continue;
@@ -169,6 +176,27 @@ function renderDeal() {
     needName: false,
   };
   DEALUI.render(document.getElementById("dealRoot"), S, ctx);
+  if (typeof hideBarHTML === "function") dealHideBar(d, ctx);
+}
+// Retirer de mon budget / remettre ; proposition de reprendre l'organisation d'une cagnotte
+function dealHideBar(d, ctx) {
+  const you = d.you || {}; if (!you.role || you.role === "guest") return;
+  const box = document.createElement("div"); box.id = "dealHide";
+  let h = "";
+  if (d.ho && d.ho.pid === you.pid && you.role !== "owner") { const top = document.createElement("div"); top.innerHTML = `<div class="hide-bar ho" style="margin:0 0 10px"><span>👑 ${esc(d.ownerName || "L'organisateur")} te propose de reprendre l'organisation de cette cagnotte.</span><div class="fav-btns"><button type="button" class="btn primary" id="hoYes">J'accepte</button><button type="button" class="btn" id="hoNo">Non merci</button></div></div>`; document.getElementById("dealRoot").before(top); }
+  if (d.ho && you.role === "owner") h += `<p class="hint" style="margin:0 0 6px">En attente : ${esc(d.ho.name)} doit accepter de reprendre l'organisation.</p>`;
+  box.innerHTML = h + hideBarHTML("d", !!you.hid);
+  document.getElementById("dealRoot").after(box);
+  const back = () => { openDeal = null; dealState = null; dealsRefresh(); render(); window.scrollTo(0, 0); };
+  const ho = async yes => { try { const r = await ctx.call("me", { action: yes ? "takeover" : "notakeover" }); ctx.onUpdate(r); toast(yes ? "Tu organises maintenant cette cagnotte 👑" : "C'est noté"); } catch (e) { toast(e.message); } };
+  { const b = document.getElementById("hoYes"); if (b) b.onclick = () => ho(true); }
+  { const b = document.getElementById("hoNo"); if (b) b.onclick = () => ho(false); }
+  { const b = box.querySelector("[data-hide]"); if (b) b.onclick = () => {
+    const active = d.ton && d.status === "open" && you.role === "owner";
+    const handover = active ? Object.entries(d.parts || {}).filter(([pid, p]) => (d.hoc || []).includes(pid)).map(([pid, p]) => ({ pid, name: p.name })) : [];
+    hideAsk("d", d, { handover, done: back });
+  }; }
+  { const b = box.querySelector("[data-unhide]"); if (b) b.onclick = () => hideUndo("d", d.id, () => showDeal(d.id)); }
 }
 // Créer ou modifier
 function editDeal(id, kind, pre) {
