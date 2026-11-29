@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "191";
+const APP_VERSION = "192";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -949,7 +949,9 @@ function renderReglages() {
   const totalBud = settings.cats.reduce((s, c) => s + (Number(c.budget) || 0), 0);
   const u = store ? store.user() : { name: "", email: "" };
   let html = banner + `<div class="card"><h2>Mon compte<small>${esc(store ? store.label : "")}</small></h2>
-    <div style="font-weight:600">${esc(u.name || "")}</div><div class="hint">${esc(u.email || "")}</div>
+    ${store && store.id === "local" ? `<div class="acc-name"><div class="two"><div>${fld("accFirst", "Prénom", `maxlength="30" autocomplete="given-name" placeholder="ex. Zoé" value="${esc(settings.firstName || "")}"`)}</div><div>${fld("accLast", "Nom (facultatif)", `maxlength="40" autocomplete="family-name" value="${esc(settings.lastName || "")}"`)}</div></div>
+      <button type="button" class="btn" id="accNameSave" style="margin-top:8px">Enregistrer</button>${settings.firstName ? "" : `<p class="hint" style="margin:6px 0 0">Ton prénom donne ton tag et s'affiche chez tes proches.</p>`}</div>`
+    : `<div style="font-weight:600">${esc(u.name || "")}</div><div class="hint">${esc(u.email || "")}</div>`}
     ${typeof socTagInlineHTML === "function" ? socTagInlineHTML() : ""}
     <p class="hint">${store && store.id !== "local" ? `Tes données et tes factures sont dans le dossier « Bourselle » de ton ${esc(store.label)}. Personne d'autre n'y a accès.` : "Sur ce téléphone : tes données restent ici. Si tu effaces l'appli ou les données du navigateur, recharge ton fichier de sauvegarde pour tout retrouver."}</p>
     ${store && store.id === "local" ? `<p class="hint" style="margin:0 0 8px"><b>Associe un compte</b> pour retrouver Bourselle sur tous tes appareils : tes données seront transférées dans ton cloud.</p><p class="hint" style="margin:0 0 8px">Ton tag, tes proches, tes discussions et tes cagnottes te suivent aussi.</p>
@@ -1085,6 +1087,12 @@ function renderReglages() {
     signOut(true);
   }; }
   { const at = document.getElementById("aboutTour"); if (at) at.onclick = () => typeof tourOpen === "function" && tourOpen(true); }
+  { const b = document.getElementById("accNameSave"); if (b) b.onclick = () => {
+    const f = document.getElementById("accFirst").value.trim().replace(/\s+/g, " ").slice(0, 30), l = document.getElementById("accLast").value.trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!f) { toast("Indique au moins ton prénom"); document.getElementById("accFirst").focus(); return; }
+    const first = !settings.firstName; settings.firstName = f; settings.lastName = l; saveSettings(); render(); toast("C'est noté ✓");
+    if (first && typeof socRefresh === "function") setTimeout(socRefresh, 300);
+  }; }
   document.getElementById("logout").onclick = e => {
     const b = e.currentTarget;
     if (dirty || saving) { toast("Patiente, l'enregistrement est en cours…"); flush(); return; }
