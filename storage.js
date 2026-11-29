@@ -69,7 +69,7 @@
   function LocalStore() {
     const KEY = "bourselle-demo";
     return {
-      id: "local", label: "Cet appareil (démo)", canFiles: false,
+      id: "local", label: "Ce téléphone", canFiles: false,
       async signIn() {}, user: () => ({ name: (typeof settings !== "undefined" && settings && settings.firstName) || "", email: "" }),
       async load() { try { const raw = localStorage.getItem(KEY); return { data: raw ? JSON.parse(raw) : null, version: "local" }; } catch (e) { return { data: null, version: "local" }; } },
       async save(data) { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { throw new StoreError("quota", "Stockage du navigateur plein"); } return "local"; },

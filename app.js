@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "190";
+const APP_VERSION = "191";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -332,7 +332,7 @@ function showProfileMenu0() {
       <b>${esc(u.name || "Mon compte")}</b><small>${esc(u.email || (local ? "Données gardées sur cet appareil" : ""))}${!local && store.label ? " · " + esc(store.label) : ""}${typeof isPlus === "function" && isPlus() ? " · Bourselle Plus" : ""}</small>
       ${soc && SOC.tag ? `<div class="pmx-tag"><button type="button" id="pmCopy" title="Toucher pour copier"><span class="num">@${esc(SOC.tag)}</span><small>${IC.copy} <span class="pm-copyhint">Copier</span></small></button><button type="button" id="pmQr" aria-label="Mon QR code">${IC.qr} QR code</button></div>` : ""}</div>
     ${typeof funTierView === "function" ? (() => { const V = funTierView(), on = V.list.filter(b => b.on); return `<button type="button" class="pmx-bdg" id="pmBdg"><span>${on.length ? on.map(b => b.ic).join("") : "🏅"}</span><small>Palier ${V.cur + 1} · ${V.on} / ${V.list.length} badges${V.done ? " · 🎁" : ""} ›</small></button>`; })() : ""}
-    ${local ? `<button type="button" class="btn primary pmx-acc" id="pmAccount">Créer mon compte<small>Google ou Microsoft : tes données d'essai sont gardées</small></button>` : ""}
+    ${local ? `<button type="button" class="btn primary pmx-acc" id="pmAccount">Connecter un compte<small>Google ou Microsoft : tes données sont gardées</small></button>` : ""}
     <div class="pmx-cap">Préférences</div>
     <div class="pmx-sec">
       ${sw("pmDark", "moon", "#3b4a6b", "Mode sombre", dark)}
@@ -951,10 +951,10 @@ function renderReglages() {
   let html = banner + `<div class="card"><h2>Mon compte<small>${esc(store ? store.label : "")}</small></h2>
     <div style="font-weight:600">${esc(u.name || "")}</div><div class="hint">${esc(u.email || "")}</div>
     ${typeof socTagInlineHTML === "function" ? socTagInlineHTML() : ""}
-    <p class="hint">${store && store.id !== "local" ? `Tes données et tes factures sont dans le dossier « Bourselle » de ton ${esc(store.label)}. Personne d'autre n'y a accès.` : "Mode démo : les données restent dans ce navigateur et peuvent être perdues. Connecte-toi pour les mettre dans ton Drive."}</p>
-    ${store && store.id === "local" ? `<p class="hint" style="margin:0 0 8px"><b>Associe un compte</b> pour retrouver Bourselle sur tous tes appareils : tes données d'essai seront transférées dans ton cloud.</p><p class="hint" style="margin:0 0 8px">Ton tag, tes proches, tes discussions et tes cagnottes te suivent aussi.</p>
+    <p class="hint">${store && store.id !== "local" ? `Tes données et tes factures sont dans le dossier « Bourselle » de ton ${esc(store.label)}. Personne d'autre n'y a accès.` : "Sur ce téléphone : tes données restent ici. Si tu effaces l'appli ou les données du navigateur, recharge ton fichier de sauvegarde pour tout retrouver."}</p>
+    ${store && store.id === "local" ? `<p class="hint" style="margin:0 0 8px"><b>Associe un compte</b> pour retrouver Bourselle sur tous tes appareils : tes données seront transférées dans ton cloud.</p><p class="hint" style="margin:0 0 8px">Ton tag, tes proches, tes discussions et tes cagnottes te suivent aussi.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="linkGoogle"${CFG.googleClientId ? "" : " disabled"}>Se connecter avec Google</button><button class="btn primary" id="linkMicrosoft"${CFG.microsoftClientId ? "" : " disabled"}>Se connecter avec Microsoft</button></div>
-    <div style="margin-top:8px"><button class="btn danger" id="logout" data-l="Quitter le mode essai">Quitter le mode essai</button></div></div>`
+    <div style="margin-top:8px"><button class="btn danger" id="logout" data-l="Se déconnecter">Se déconnecter</button></div></div>`
     : `<div style="display:flex;gap:8px;flex-wrap:wrap">${store && store.folderUrl() ? `<a class="btn" href="${esc(store.folderUrl())}" target="_blank" rel="noopener">Ouvrir mon dossier</a>` : ""}<button class="btn danger" id="logout" data-l="Se déconnecter">Se déconnecter</button></div>${store && store.id === "google" ? `<button type="button" class="linkbtn" id="revokeDrive" style="margin-top:10px">Retirer à Bourselle l'accès à mon Drive</button>` : ""}</div>`}
   ${typeof accCardHTML === "function" ? accCardHTML(false) : ""}
   ${typeof editPay === "function" && typeof socOn === "function" && socOn() ? `<div class="card"><h2>Me faire payer</h2><p class="hint" style="margin:0 0 10px">${SOC.pay ? `Enregistré : ${[SOC.pay.revolut ? "Revolut" : "", SOC.pay.wero ? "Wero" : "", SOC.pay.paypal ? "PayPal" : "", SOC.pay.link ? "lien de paiement" : "", SOC.pay.iban ? "IBAN " + esc(PAY.ibanFmt(SOC.pay.iban).slice(0, 7)) + "…" : "", SOC.pay.momo ? SOC.pay.momo.op : ""].filter(Boolean).join(", ")}` : "Revolut, Wero, PayPal, ton RIB ou Mobile Money (MoMo, Orange Money, Wave…), pour qu'on te paie en un geste."}</p>
@@ -1073,6 +1073,8 @@ function renderReglages() {
     try {
       const d = JSON.parse(await f.text());
       if (!d || (d.app !== "bourselle" && d.app !== "mon-budget")) throw new Error("format");
+      if (!allItems().length && !Object.keys(groups || {}).length && !Object.keys(debts || {}).length) { restoreData(d); return; }   // appli vide : on recharge tout
+      if (d.anon && store && store.id === "local" && typeof anonSecret === "function" && !anonSecret(false)) { try { localStorage.setItem("bourselle-anon", d.anon); } catch (e) {} }
       const n = importData(d);
       render(); toast(`${n} élément${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}`);
     } catch (err) { toast("Ce fichier n'est pas une sauvegarde de Bourselle."); }
@@ -1617,7 +1619,7 @@ function drawFiles() {
   if (assets) html += `<label class="file add" for="fFileInput">+ Photo<br>ou PDF</label>`;
   box.innerHTML = html; hydrate(box);
   hint.textContent = assets ? (form.files.length ? "Touche un justificatif pour le voir ou le télécharger." : "Prends la facture en photo ou choisis un PDF (20 Mo max).")
-    : "Les factures demandent un compte Google ou Microsoft (pas disponible en mode démo).";
+    : "Les factures demandent un compte Google ou Microsoft (pas disponible sur ce téléphone sans compte).";
   box.querySelectorAll(".file[data-i]").forEach(b => b.onclick = ev => {
     const x = ev.target.closest("[data-x]");
     const f = form.files[Number(b.dataset.i)];
@@ -3713,12 +3715,38 @@ const MIGRATE_KEY = "bourselle-migrate", DEMO_KEY = "bourselle-demo";
 function backupJSON() {
   const m = clone(months);
   for (const d of Object.values(m)) for (const t of Object.values(d.items || {})) delete t.files;
-  return JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri }, null, 1);
+  const anon = store && store.id === "local" && typeof anonSecret === "function" ? anonSecret(false) : "";
+  return JSON.stringify({ app: "bourselle", version: 1, exportedAt: new Date().toISOString(), months: m, settings, subs, debts, recs, goals, groups, tontines, trips, accounts, patri, ...(anon ? { anon } : {}) }, null, 1);
 }
 function backupDownload() {
   // Android et ordinateur (Chrome, Edge) : on réécrit toujours le même fichier, choisi une seule fois
   if (bkFsOK()) { bkWriteSame(true).then(ok => { if (!ok) { saveFile(`bourselle-sauvegarde-${todayISO()}.json`, backupJSON()); bkMark(); } }); return; }
   saveFile(`bourselle-sauvegarde-${todayISO()}.json`, backupJSON()); bkMark();
+}
+const BK_WARN = "💾 Sauvegardé ✓ Garde ce fichier : si tu effaces l'appli ou les données du navigateur, recharge-le pour tout retrouver.";
+// Sur ce téléphone, appli vide au démarrage : peut-être que les données ont été effacées. On propose de recharger la sauvegarde.
+function restoreAsk(then) {
+  let test = false; try { test = navigator.webdriver && localStorage.getItem("bourselle-test-restore") !== "1"; } catch (e) {}
+  if (test) return then && then();
+  const f = openForm(`<div class="f2"><h3>📂 Tu avais déjà utilisé Bourselle ici ?</h3>
+    <p style="margin:0 0 8px">Si tu as effacé l'appli ou les données du navigateur, recharge ton fichier de sauvegarde (« bourselle-sauvegarde… ») pour tout retrouver : budget, opérations, tag et proches.</p>
+    <label class="btn primary" for="rsFile" style="cursor:pointer;display:block;text-align:center">Recharger ma sauvegarde</label><input type="file" id="rsFile" accept=".json,application/json" hidden></div>`, () => true);
+  f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Non, je commence";
+  let done = false; const go = () => { if (!done) { done = true; if (then) then(); } };
+  f.querySelector("#f2Cancel").addEventListener("click", () => setTimeout(go, 250));
+  f.querySelector("#rsFile").onchange = async e => {
+    const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
+    try { const d = JSON.parse(await file.text()); if (!d || (d.app !== "bourselle" && d.app !== "mon-budget")) throw 0; done = true; restoreData(d); closeForm(); }
+    catch (err) { toast("Ce fichier n'est pas une sauvegarde de Bourselle."); }
+  };
+}
+// Recharge une sauvegarde complète (appli vide) : tout, réglages et budgets compris, et l'identité du téléphone (tag)
+function restoreData(d) {
+  if (d.anon && /^[A-Za-z0-9_-]{32,64}$/.test(d.anon)) { try { localStorage.setItem("bourselle-anon", d.anon); } catch (e) {} }
+  const { anon, exportedAt, ...rest } = d;
+  applyData(rest); dirty = true; flush(); render();
+  toast("📂 Sauvegarde rechargée ✓ Tout est revenu.", 5000);
+  if (typeof socRefresh === "function") setTimeout(socRefresh, 800);
 }
 function bkMark() { try { localStorage.setItem("bourselle-backup-at", String(Date.now())); } catch (e) {} }
 // --- Sauvegarde dans le même fichier (File System Access) : le « lien » vers le fichier est gardé dans IndexedDB ---
@@ -3758,20 +3786,20 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 // Mode essai : bouton « Sauvegarder » toujours visible dans le bandeau du haut
 document.addEventListener("click", e => {
   const sv = e.target.closest("[data-trsave]"), ac = e.target.closest("[data-tracc]");
-  if (sv) { backupDownload(); toast("💾 Sauvegarde téléchargée ✓ Range-la dans Fichiers"); if (tab === "home") render(); }
+  if (sv) { backupDownload(); toast(BK_WARN, 7000); if (tab === "home") render(); }
   else if (ac) { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); }
 });
 // Mode essai : les données ne sont que sur ce téléphone. Avant de quitter, on propose de les garder.
 function leaveTrialAsk() {
   const has = allItems().length || Object.keys(groups || {}).length || Object.keys(debts || {}).length;
   if (!has) { signOut(); return; }
-  const f = openForm(`<div class="f2"><h3>💾 Avant de partir</h3><p class="hint" style="margin:0 0 12px">Tes données d'essai ne sont que sur ce téléphone. Garde-les avant de quitter :</p>
-    <button type="button" class="btn primary" id="lvAcc" style="width:100%">Créer mon compte (Google ou Microsoft)<small style="display:block;font-weight:500;opacity:.85">tout est transféré dans ton cloud</small></button>
+  const f = openForm(`<div class="f2"><h3>💾 Avant de partir</h3><p class="hint" style="margin:0 0 12px">Tes données ne sont que sur ce téléphone. Garde-les avant de te déconnecter :</p>
+    <button type="button" class="btn primary" id="lvAcc" style="width:100%">Connecter un compte (Google ou Microsoft)<small style="display:block;font-weight:500;opacity:.85">tout est transféré dans ton cloud</small></button>
     <button type="button" class="btn" id="lvFile" style="width:100%;margin-top:8px">📄 Télécharger une sauvegarde (fichier)</button>
-    <button type="button" class="linkbtn" id="lvGo" style="display:block;margin:14px auto 0;color:var(--bad)">Quitter sans sauvegarder</button></div>`, () => true);
+    <button type="button" class="linkbtn" id="lvGo" style="display:block;margin:14px auto 0;color:var(--bad)">Se déconnecter sans sauvegarder</button></div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Rester";
   f.querySelector("#lvAcc").onclick = () => { closeForm(); setTimeout(() => { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); }, 220); };
-  f.querySelector("#lvFile").onclick = () => { backupDownload(); toast("Sauvegarde téléchargée ✓ Range-la dans Fichiers"); const g = f.querySelector("#lvGo"); g.textContent = "Quitter le mode essai"; g.style.color = ""; };
+  f.querySelector("#lvFile").onclick = () => { backupDownload(); toast(BK_WARN, 7000); const g = f.querySelector("#lvGo"); g.textContent = "Se déconnecter"; g.style.color = ""; };
   f.querySelector("#lvGo").onclick = () => { closeForm(); setTimeout(() => signOut(), 220); };
 }
 // Mode essai : un rappel par semaine pour sauvegarder (si quelque chose a été noté depuis)
@@ -3779,12 +3807,12 @@ function trialBackupHTML() {
   if (!store || store.id !== "local" || !allItems().length) return "";
   let at = 0, off = 0; try { at = Number(localStorage.getItem("bourselle-backup-at") || 0); off = Number(localStorage.getItem("bourselle-backup-off") || 0); } catch (e) {}
   const wk = 7 * 864e5; if (Date.now() - Math.max(at, off) < wk) return "";
-  return `<div class="card tb-card"><b>💾 Sauvegarde tes données d'essai</b><small class="hint">Elles ne sont que sur ce téléphone. Un fichier à garder, ou ton compte pour ne rien perdre.</small>
-    <div class="dm-cta"><button type="button" class="btn primary" id="tbFile">Télécharger</button><button type="button" class="btn" id="tbAcc">Créer mon compte</button><button type="button" class="linkbtn" id="tbLater">Plus tard</button></div></div>`;
+  return `<div class="card tb-card"><b>💾 Sauvegarde tes données</b><small class="hint">Elles ne sont que sur ce téléphone. Si tu effaces l'appli ou les données du navigateur, recharge ce fichier pour tout retrouver. Ou connecte un compte pour ne rien perdre.</small>
+    <div class="dm-cta"><button type="button" class="btn primary" id="tbFile">Télécharger</button><button type="button" class="btn" id="tbAcc">Connecter un compte</button><button type="button" class="linkbtn" id="tbLater">Plus tard</button></div></div>`;
 }
 function trialBackupBind(root) {
   const c = root.querySelector(".tb-card"); if (!c) return;
-  c.querySelector("#tbFile").onclick = () => { backupDownload(); toast("Sauvegarde téléchargée ✓"); render(); };
+  c.querySelector("#tbFile").onclick = () => { backupDownload(); toast(BK_WARN, 7000); render(); };
   c.querySelector("#tbAcc").onclick = () => { if (typeof pfGoto === "function") pfGoto("Mon compte"); else switchTab("reglages"); };
   c.querySelector("#tbLater").onclick = () => { try { localStorage.setItem("bourselle-backup-off", String(Date.now())); } catch (e) {} render(); };
 }
@@ -3807,7 +3835,7 @@ async function connect(id, interactive, existing, claim) {
     localStorage.setItem("mb-provider", id);
     // Un seul appareil à la fois : se connecter ici déconnecte les autres ; une reprise automatique vérifie qu'on est toujours l'appareil actif.
     // Plusieurs appareils peuvent être connectés en même temps : les enregistrements sont fusionnés (voir merge3).
-    banner = id === "local" ? `<div class="banner trial-bn"><span>Mode essai : tes données ne sont que sur ce téléphone.</span><span class="trial-acts"><button type="button" class="btn primary" data-trsave="1">💾 Sauvegarder</button><button type="button" class="btn" data-tracc="1">Créer mon compte</button></span></div>` : "";
+    banner = id === "local" ? `<div class="banner trial-bn"><span>Sur ce téléphone : tes données restent ici. Connecte un compte pour les retrouver partout.</span><span class="trial-acts"><button type="button" class="btn primary" data-trsave="1">💾 Sauvegarder</button><button type="button" class="btn" data-tracc="1">Connecter un compte</button></span></div>` : "";
     setSync("", "Chargement…");
     const r = await st.load();
     version = r.version; setBase(r.data);
@@ -3826,18 +3854,19 @@ async function connect(id, interactive, existing, claim) {
     }
     hideLogin(); applyRecurring(); render();
     if (typeof accDeleteFromUrl === "function" && sessionStorage.getItem("bourselle-del")) setTimeout(accDeleteFromUrl, 300);
+    else if (id === "local" && !r.data && !recovered) setTimeout(() => restoreAsk(() => typeof obMaybe === "function" && obMaybe()), 300);
     else if (typeof obMaybe === "function") setTimeout(obMaybe, 300);
     if (typeof statHit === "function") setTimeout(() => statHit("actif"), 2000);
     setTimeout(updNotice, 600);
     if (id !== "local") setTimeout(() => driveFoldersInit(), 4000);
-    if (moved >= 0) toast(moved ? `Tes données d'essai (${moved} élément${moved > 1 ? "s" : ""}) sont maintenant dans ton ${st.label}.` : `Connecté à ton ${st.label}.`);
+    if (moved >= 0) toast(moved ? `Tes données (${moved} élément${moved > 1 ? "s" : ""}) sont maintenant dans ton ${st.label}.` : `Connecté à ton ${st.label}.`);
     if (recovered) toast("Tes dernières saisies, pas encore enregistrées dans le Drive, ont été récupérées.");
     if ((!r.data || moved > 0 || recovered) && id !== "local") { dirty = true; flush(); }
     else setSync("ok", id === "local" ? "Sur cet appareil" : "Enregistré · " + st.label);
   } catch (e) {
     if (prev && prev.id === "local" && id !== "local") {   // échec depuis le mode essai : on y reste
       store = prev; assets = null; localStorage.setItem("mb-provider", "local");
-      if (e.code !== "cancelled") toast((e.message || "Connexion impossible") + ". Tes données d'essai sont intactes.");
+      if (e.code !== "cancelled") toast((e.message || "Connexion impossible") + ". Tes données sont intactes.");
       return;
     }
     store = null;
