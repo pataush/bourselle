@@ -3,10 +3,22 @@
  * à un tag : elle arrive dans l'app de l'autre, qui l'accepte ou la refuse, et les remboursements se suivent des deux côtés.
  * Passe par le serveur PLUS_CFG.api ; sans serveur configuré, rien de tout cela n'apparaît. */
 const SOC = { tag: "", in: [], out: [], loaded: false, err: "", sig: "", reminders: [] };
-const socOn = () => !!(typeof PLUS_CFG !== "undefined" && PLUS_CFG.api) && !!store && store.id !== "local" && typeof store.accessToken === "function";
+// Sans compte (mode essai), le téléphone a son propre identifiant secret : il donne un tag, des proches, des discussions…
+// Plus tard, en se connectant avec Google ou Microsoft, on garde ce même tag (le serveur relie les deux).
+function anonSecret(make) {
+  let s = ""; try { s = localStorage.getItem("bourselle-anon") || ""; } catch (e) {}
+  if (!s && make) {
+    const b = crypto.getRandomValues(new Uint8Array(32)); s = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    try { localStorage.setItem("bourselle-anon", s); } catch (e) {}
+  }
+  return s;
+}
+const socOn = () => !!(typeof PLUS_CFG !== "undefined" && PLUS_CFG.api) && !!store && (store.id === "local" || typeof store.accessToken === "function");
+const socAnon = () => !!store && store.id === "local";
 async function socApi(path, opts = {}) {
-  const t = await store.accessToken();
-  const r = await fetch(PLUS_CFG.api.replace(/\/$/, "") + path, { ...opts, headers: { "content-type": "application/json", authorization: "Bearer " + t, "x-provider": store.id, ...(opts.headers || {}) } });
+  const anon = socAnon(), t = anon ? anonSecret(true) : await store.accessToken(), sec = anon ? "" : anonSecret(false);
+  const extra = anon ? { "x-name": encodeURIComponent(String((settings && settings.firstName) || "").slice(0, 30)) } : sec ? { "x-anon": sec } : {};
+  const r = await fetch(PLUS_CFG.api.replace(/\/$/, "") + path, { ...opts, headers: { "content-type": "application/json", authorization: "Bearer " + t, "x-provider": anon ? "anon" : store.id, ...extra, ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || "Erreur " + r.status); e.status = r.status; throw e; }
   return j;
@@ -53,7 +65,9 @@ async function socDelReminder(id) {
   try { const j = await socApi("/me/reminders", { method: "POST", body: JSON.stringify({ id }) }); SOC.reminders = j.reminders || []; } catch (e) {}
 }
 async function socRefresh() {
-  if (!socOn() || socBusy) return; socBusy = true;
+  if (!socOn() || socBusy) return;
+  if (socAnon() && !(settings && settings.firstName) && !anonSecret(false)) return;   // essai : le tag prend le prénom, on l'attend
+  socBusy = true;
   try {
     const j = await socApi("/claims");
     SOC.tag = j.tag || SOC.tag; SOC.in = j.in || []; SOC.out = j.out || [];

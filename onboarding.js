@@ -38,7 +38,7 @@ function obOpen() {
   if (typeof statHit === "function") setTimeout(() => statHit("nouveau"), 2500);
   obDraw();
 }
-function obSteps() { return typeof socOn === "function" && socOn() ? ["me", "money", "pay", "invite"] : ["me", "money"]; }
+function obSteps() { return typeof socOn === "function" && socOn() && !socAnon() ? ["me", "money", "pay", "invite"] : ["me", "money"]; }
 function obSaveStep() {
   const el = document.getElementById("obRoot"), v = id => { const i = el.querySelector("#" + id); return i ? i.value : ""; };
   const k = obSteps()[OB.step];
