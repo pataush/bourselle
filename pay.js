@@ -31,12 +31,12 @@ const PAY = {
   methods(p, amount, cur) {
     const m = [];
     if (p.revolut) m.push({ id: "rev", label: "Revolut", sub: "@" + p.revolut, url: "https://revolut.me/" + encodeURIComponent(p.revolut) });
-    if (p.wero || p.weroQr) m.push({ id: "wero", label: "Wero", sub: p.wero || "QR code" });
+    if (p.wero || p.weroMask || p.weroQr) m.push({ id: "wero", label: "Wero", sub: p.wero || p.weroMask || "QR code" });
     if (p.paypal) m.push({ id: "pp", label: "PayPal", sub: "paypal.me/" + p.paypal, url: PAY.paypalUrl(p.paypal, amount, cur) });
-    else if (p.ppId || p.ppQr) m.push({ id: "pp", label: "PayPal", sub: p.ppId || "QR code" });
+    else if (p.ppId || p.ppIdMask || p.ppQr) m.push({ id: "pp", label: "PayPal", sub: p.ppId || p.ppIdMask || "QR code" });
     if (p.link) m.push({ id: "link", label: "Lien de paiement", sub: String(p.link).replace(/^https:\/\/(www\.)?/, "").slice(0, 28), url: p.link });
-    if (p.iban) m.push({ id: "iban", label: "Virement", sub: "IBAN " + PAY.ibanFmt(p.iban).slice(0, 9) + "…" });
-    if (p.momo && (p.momo.num || p.momo.qr)) m.push({ id: "momo", label: p.momo.op || "Mobile Money", sub: p.momo.num || "QR code" });
+    if (p.iban || p.ibanMask) m.push({ id: "iban", label: "Virement", sub: "IBAN " + (p.iban ? PAY.ibanFmt(p.iban).slice(0, 9) + "…" : p.ibanMask) });
+    if (p.momo && (p.momo.num || p.momo.numMask || p.momo.qr)) m.push({ id: "momo", label: p.momo.op || "Mobile Money", sub: p.momo.num || p.momo.numMask || "QR code" });
     // L'ordre choisi par celui qui se fait payer : son moyen préféré est proposé en premier
     const ord = p.order || [], rank = id => { const i = ord.indexOf(id); return i < 0 ? 99 : i; };
     return m.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x.id) - rank(b.x.id) || a.i - b.i).map(o => o.x);
@@ -52,7 +52,9 @@ const PAY = {
     const rowAmt = amount > 0 ? `<div class="pay-row"><span>${esc2(t("Montant"))}</span><b>${esc2(amtTxt)}</b><button type="button" class="linkbtn" data-copy="${amtTxt}">${esc2(t("Copier"))}</button></div>` : "";
     const rowNote = note ? `<div class="pay-row"><span>${esc2(t("Motif"))}</span><b>${esc2(note)}</b></div>` : "";
     const ms = PAY.methods(p, amount, cur);
-    let h = `<div class="pay-box">`;
+    // Détail masqué (IBAN, numéro, e-mail) : on le demande au serveur à l'ouverture de ce bloc « Payer »
+    const pid = "pb" + (++PAY.n); PAY.args[pid] = [p, amount, cur, note, t, money];
+    let h = `<div class="pay-box" data-pbid="${pid}"${p.rv ? ` data-rv="${esc2(p.rv)}"` : ""}>`;
     if (amount > 0) h += `<div class="pay-amt"><span>${esc2(t("À payer"))}</span><b>${esc2(money(amount))}</b></div>`;
     if (!ms.length) return h + `</div>`;
     h += `<div class="pay-sec">${esc2(t(ms.length > 1 ? "Choisis comment payer" : "Comment payer"))}</div><div class="pay-picks" role="tablist">${ms.map((x, i) => `<button type="button" class="pay-pick pm-${x.id}${i ? "" : " on"}" role="tab" aria-selected="${!i}" data-pm="${x.id}"><b>${esc2(t(x.label))}</b><small>${esc2(x.sub)}</small></button>`).join("")}</div>`;
@@ -66,11 +68,13 @@ const PAY = {
           ${x.id === "pp" ? "" : rowAmt}${rowNote}`;
       } else if (x.id === "wero") {
         body = `${p.weroQr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.weroQr)}" alt="QR Wero"><p>${esc2(t("Scanne ce QR code depuis l'appli Wero ou celle de ta banque."))}</p></div>` : ""}
+          ${!p.wero && p.weroMask ? `<div class="pay-row"><span>Wero</span><b class="mono pay-mask">${esc2(p.weroMask)}</b><small class="pay-wait">🔒 ${esc2(t("Affichage…"))}</small></div>` : ""}
           ${p.wero ? `<div class="pay-row"><span>Wero</span><b class="mono">${esc2(p.wero)}</b><button type="button" class="linkbtn" data-copy="${esc2(p.wero)}">${esc2(t("Copier"))}</button></div>` : ""}
           <a class="btn primary pay-open" target="_blank" rel="noopener" href="${esc2(PAY.weroApp())}">${esc2(t("Ouvrir l'appli Wero"))} ↗</a>
           <p class="pay-hint">${esc2(t(p.wero ? "Ou ouvre l'appli de ta banque, rubrique Wero, et envoie le montant à ce numéro ou cet e-mail." : "Ou ouvre l'appli de ta banque, rubrique Wero, et scanne le QR code."))}</p>${rowAmt}${rowNote}`;
       } else if (x.id === "pp") {
         body = `${p.ppQr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.ppQr)}" alt="QR PayPal"><p>${esc2(t("Scanne ce QR code depuis l'appli PayPal."))}</p></div>` : ""}
+          ${!p.ppId && p.ppIdMask ? `<div class="pay-row"><span>PayPal</span><b class="mono pay-mask">${esc2(p.ppIdMask)}</b><small class="pay-wait">🔒 ${esc2(t("Affichage…"))}</small></div>` : ""}
           ${p.ppId ? `<div class="pay-row"><span>PayPal</span><b class="mono">${esc2(p.ppId)}</b><button type="button" class="linkbtn" data-copy="${esc2(p.ppId)}">${esc2(t("Copier"))}</button></div>` : ""}
           <a class="btn primary pay-open" target="_blank" rel="noopener" href="https://www.paypal.com/myaccount/transfer/homepage/pay">${esc2(t("Ouvrir PayPal"))} ↗</a>
           <p class="pay-hint">${esc2(t(p.ppId ? "Dans PayPal, choisis « Envoyer » et colle cet e-mail ou ce numéro." : "Dans PayPal, choisis « Envoyer » puis scanne le QR code."))}</p>${rowAmt}${rowNote}`;
@@ -78,10 +82,11 @@ const PAY = {
         const svg = qrSvg(qrTxt);
         body = `${svg ? `<div class="pay-qr">${svg}<p>${esc2(t("Scanne ce QR code avec l'appli de ta banque : le virement est déjà rempli."))}</p></div>` : ""}
           <div class="pay-row"><span>${esc2(t("Bénéficiaire"))}</span><b>${esc2(p.name)}</b></div>
-          <div class="pay-row"><span>IBAN</span><b class="mono">${esc2(PAY.ibanFmt(p.iban))}</b><button type="button" class="linkbtn" data-copy="${esc2(PAY.clean(p.iban))}">${esc2(t("Copier"))}</button></div>${rowAmt}${rowNote}`;
+          ${p.iban ? `<div class="pay-row"><span>IBAN</span><b class="mono">${esc2(PAY.ibanFmt(p.iban))}</b><button type="button" class="linkbtn" data-copy="${esc2(PAY.clean(p.iban))}">${esc2(t("Copier"))}</button></div>` : `<div class="pay-row"><span>IBAN</span><b class="mono pay-mask">${esc2(p.ibanMask || "")}</b><small class="pay-wait">🔒 ${esc2(t("Affichage…"))}</small></div>`}${rowAmt}${rowNote}`;
       } else if (x.id === "momo") {
         body = `${p.momo.qr ? `<div class="pay-momoqr"><img data-momoqr="${esc2(p.momo.qr)}" alt="QR ${esc2(p.momo.op)}"><p>${esc2(t("Scanne ce QR code avec ton appli {x}.").replace("{x}", p.momo.op))}</p></div>` : ""}
           ${p.momo.ussd ? `<a class="btn primary pay-open" href="tel:${esc2(p.momo.ussd.replace(/#/g, "%23"))}">📞 ${esc2(t("Composer {x}").replace("{x}", p.momo.ussd))}</a><p class="pay-hint">${esc2(t("Le code s'ouvre dans ton téléphone : suis les étapes de ton opérateur. Sur iPhone, compose-le toi-même si le bouton ne marche pas."))} <button type="button" class="linkbtn" data-copy="${esc2(p.momo.ussd)}">${esc2(t("Copier le code"))}</button></p>` : ""}
+          ${!p.momo.num && p.momo.numMask ? `<div class="pay-row"><span>${esc2(p.momo.op)}</span><b class="mono pay-mask">${esc2(p.momo.numMask)}</b><small class="pay-wait">🔒 ${esc2(t("Affichage…"))}</small></div>` : ""}
           ${p.momo.num ? `<div class="pay-row"><span>${esc2(p.momo.op)}</span><b class="mono">${esc2(p.momo.num)}</b><button type="button" class="linkbtn" data-copy="${esc2(p.momo.num)}">${esc2(t("Copier"))}</button></div><p class="pay-hint">${esc2(t("Envoie le montant depuis ton appli {x} à ce numéro.").replace("{x}", p.momo.op))}</p>` : ""}
           ${p.name ? `<div class="pay-row"><span>${esc2(t("Bénéficiaire"))}</span><b>${esc2(p.name)}</b></div>` : ""}${rowAmt}${rowNote}`;
       }
@@ -90,9 +95,25 @@ const PAY = {
     return h + `</div>`;
   },
   api: () => ((window.APP_CONFIG || {}).plus || {}).api || "",
+  n: 0, args: {}, rvCache: {},
+  async reveal(rv) {
+    if (PAY.rvCache[rv]) return PAY.rvCache[rv];
+    const r = await fetch(PAY.api() + "/p/r/" + rv), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "erreur");
+    return (PAY.rvCache[rv] = j.pay);
+  },
   qrCache: {},
   async momoQr(id) { if (PAY.qrCache[id]) return PAY.qrCache[id]; const r = await fetch(PAY.api() + "/p/q/" + id); const j = await r.json(); if (!r.ok) throw new Error(j.error || "QR"); return (PAY.qrCache[id] = j.data); },
   bind(root, toastFn) {
+    // Ouverture de « Payer » : le détail masqué arrive, et le bloc se redessine avec (QR code de virement compris)
+    root.querySelectorAll(".pay-box[data-rv]").forEach(box => {
+      const rv = box.dataset.rv, a = PAY.args[box.dataset.pbid]; box.removeAttribute("data-rv"); if (!a) return;
+      PAY.reveal(rv).then(d => {
+        const [p, ...rest] = a, full = { ...p, rv: "", iban: d.iban || p.iban, wero: d.wero || p.wero, ppId: d.ppId || p.ppId, momo: p.momo ? { ...p.momo, num: d.momoNum || p.momo.num } : p.momo };
+        const sel = (box.querySelector(".pay-pick.on") || {}).dataset; const tmp = document.createElement("div"); tmp.innerHTML = PAY.html(full, ...rest); const nb = tmp.firstElementChild;
+        if (!document.body.contains(box)) return; box.replaceWith(nb); PAY.bind(nb.parentNode || document, toastFn);
+        if (sel && sel.pm) { const b = nb.querySelector(`[data-pm="${sel.pm}"]`); if (b) b.click(); }
+      }).catch(e => box.querySelectorAll(".pay-wait").forEach(w => w.textContent = "⚠️ " + e.message));
+    });
     root.querySelectorAll(".pay-box").forEach(box => box.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => {
       box.querySelectorAll("[data-pm]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); });
       box.querySelectorAll("[data-pp]").forEach(x => x.hidden = x.dataset.pp !== b.dataset.pm);
