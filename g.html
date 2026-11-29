@@ -61,6 +61,7 @@
   .op-t span { display: flex; width: 44px; height: 44px; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; background: #eef1f4; margin: 0 auto 4px; color: var(--muted); }
   .op-t.ok span { background: #1f8a5b; color: #fff; } .op-t.next span { background: #f2b928; color: #3a2c00; box-shadow: 0 0 0 4px rgba(242,185,40,.3); } .op-t.next small { font-weight: 800; color: var(--ink); }
   .op-hint { background: #fff6dc; border-radius: 12px; padding: 10px 12px; font-size: .9rem; margin: 8px 0 0; }
+  .me-slot { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; } .me-slot:first-of-type { border-top: 0; padding-top: 0; }
   .op-go { display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; font-size: 1.1rem; padding: 14px; margin-top: 14px; border-radius: 14px; }
   .pay-pick.pm-pp { border-color: #0070ba; background: #eef6fc; } .pay-pick.pm-pp b { color: #0070ba; }
   .pay-pick.pm-wero { border-color: #f5c400; background: #fff8d6; } .pay-pick.pm-wero b { color: #8a6d00; }
@@ -219,7 +220,7 @@
           <label for="meUntil">${esc(t("Date de fin (facultatif)"))}</label><input id="meUntil" type="date" value="${esc(o.until || "")}" min="${today()}">
           <p class="hint" style="margin:4px 0 0">${esc(t("Le lendemain de cette date, l'offre disparaît toute seule de Bourselle. Laissez vide pour une offre sans fin."))}</p>
           <label>${esc(t("Jours et horaires (facultatif)"))}</label>
-          ${[0, 1].map(i => { const sl = (o.slots || [])[i] || { days: [], from: "", to: "" }; return `<div class="me-slot" data-sl="${i}"><div style="display:flex;gap:4px;flex-wrap:wrap">${DJ.slice(1).map((d, k) => `<button type="button" class="btn${sl.days.includes(k + 1) ? " primary" : ""}" data-d="${k + 1}" aria-pressed="${sl.days.includes(k + 1)}" style="padding:7px 8px;min-width:42px">${esc(d)}</button>`).join("")}</div>
+          ${[0, 1].map(i => { const sl = (o.slots || [])[i] || { days: [], from: "", to: "" }; return `<div class="me-slot" data-sl="${i}"><div style="display:flex;gap:3px">${DJ.slice(1).map((d, k) => `<button type="button" class="btn${sl.days.includes(k + 1) ? " primary" : ""}" data-d="${k + 1}" aria-pressed="${sl.days.includes(k + 1)}" style="flex:1;padding:8px 0;min-width:0;font-size:.78rem">${esc(d.replace(".", ""))}</button>`).join("")}</div>
             <div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input type="time" data-from value="${esc(sl.from)}"><span>→</span><input type="time" data-to value="${esc(sl.to)}"></div></div>`; }).join("")}
           <p class="hint" style="margin:4px 0 0">${esc(t("Ex. du lundi au jeudi, de 18 h à 21 h. Bourselle affiche « En ce moment » pendant ces horaires."))}</p>
           <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" id="meOff" style="width:auto"${o.status === "off" ? " checked" : ""}> ${esc(t("Mettre l'offre en pause"))}</label>
