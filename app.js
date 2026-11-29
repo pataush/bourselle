@@ -6,7 +6,7 @@ const TYPES = [
   { id: "epargne", label: "Épargne", sign: -1 },
   { id: "invest", label: "Invest.", sign: -1 },
 ];
-const APP_VERSION = "187";
+const APP_VERSION = "188";
 // Vide le cache de l'app et recharge : utile si le téléphone affiche encore une ancienne version.
 async function forceUpdate() {
   try { saveNow(); keepPending(); } catch (e) {}
@@ -1006,11 +1006,12 @@ function renderReglages() {
     <ul class="about-ess">
       <li><span>💰</span><span>Fais des économies grâce aux bons plans : des réductions près de chez toi et des codes promo en ligne.</span></li>
       <li><span>📊</span><span>Tu suis tes dépenses et tes budgets du mois.</span></li>
-      <li><span>🤝</span><span>Tu partages des frais, tu lances une cagnotte, une tontine ou un projet entre amis, et chacun paie de banque à banque : l'argent ne passe jamais par Bourselle.</span></li>
+      <li><span>🤝</span><span>Tu partages des frais, tu lances une cagnotte ou un projet entre amis, et chacun paie de banque à banque : l'argent ne passe jamais par Bourselle.</span></li>
       <li><span>🔍</span><span>La loupe répond à tes questions, comme « Puis-je dépenser 200 € ce mois-ci ? ».</span></li>
       <li><span>⚙️</span><span>Et si tu en as besoin, active d'autres fonctions dans Paramètres : notes de frais, garanties, patrimoine ou défis d'épargne entre amis.</span></li>
       <li><span>🔒</span><span>Tes données restent dans ton propre Drive ou OneDrive.</span></li>
     </ul>
+    <button type="button" class="btn" id="aboutTour" style="width:100%;margin-top:8px">▶️ Revoir la visite guidée</button>
     <details class="about-more-d"><summary>En savoir plus</summary>
       <ul>
         <li>Pas de connexion à ta banque : tu n'as jamais à donner tes identifiants bancaires.</li>
@@ -1081,6 +1082,7 @@ function renderReglages() {
     if (dirty || saving) { toast("Patiente, l'enregistrement est en cours…"); flush(); return; }
     signOut(true);
   }; }
+  { const at = document.getElementById("aboutTour"); if (at) at.onclick = () => typeof tourOpen === "function" && tourOpen(true); }
   document.getElementById("logout").onclick = e => {
     const b = e.currentTarget;
     if (dirty || saving) { toast("Patiente, l'enregistrement est en cours…"); flush(); return; }

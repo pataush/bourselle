@@ -105,27 +105,43 @@ function obClose(done) {
 
 // ---------- Premiers pas (accueil) ----------
 // Pour un nouveau venu : quelques gestes qui se cochent tout seuls. Disparaît quand tout est fait, ou si on la masque.
+// Les gestes de base, qui se cochent tout seuls ; les 5 faits, on gagne le badge « Bien parti ».
+// (Sans compte : seulement ceux qui ne demandent pas de se connecter.)
+function startIncome() {
+  if (typeof openSheet !== "function") return;
+  openSheet(null);
+  if (typeof form === "object" && form) { form.type = "rentree"; form.fixe = false; const L = settings.rentree || []; form.cat = L.find(x => /salaire/i.test(x)) || L[0] || "Salaire"; if (typeof drawForm === "function") drawForm(); }
+  const n = document.getElementById("fNote"); if (n && !n.value) n.value = "Salaire";
+  toast("Indique ton salaire (ou tes revenus) du mois");
+}
 function startSteps() {
   const soc = typeof socOn === "function" && socOn();
   const L = [
-    { k: "bud", t: "Fixer mon budget du mois", done: () => (settings.cats || []).some(c => Number(c.budget) > 0), go: () => typeof pfGoto === "function" ? pfGoto("Budget mensuel par catégorie") : switchTab("reglages") },
-    { k: "tx", t: "Noter ma première dépense", done: () => allItems().length > 0, go: () => openSheet(null) },
-    { k: "pro", t: "Ajouter un proche", done: () => (typeof socContacts === "function" && socContacts().length > 0) || Object.keys(groups || {}).length > 0, go: () => typeof favAddContact === "function" ? favAddContact() : switchTab("partage"), soc: true },
-    { k: "pay", t: "Indiquer comment on me paie", done: () => !!(typeof SOC !== "undefined" && SOC.pay && typeof PM_DEFS !== "undefined" && PM_DEFS.some(d => d.has(SOC.pay))), go: () => editPay({ methods: true }), soc: true },
-    { k: "push", t: "Activer les notifications", done: () => typeof pushOn === "function" && pushOn(), go: () => typeof enablePush === "function" && enablePush().then(() => render()), soc: true, ok: () => "Notification" in window && "serviceWorker" in navigator },
+    { k: "inc", ic: "💼", t: "Indiquer mon salaire", s: "Pour savoir ce qu'il te reste à dépenser", done: () => Number(settings.income) > 0 || allItems().some(x => x.type === "rentree"), go: startIncome },
+    { k: "tx", ic: "🧾", t: "Noter ma première dépense", s: "Un café, des courses… deux secondes", done: () => allItems().some(x => x.type === "depense"), go: () => openSheet(null) },
+    { k: "city", ic: "📍", t: "Choisir ma ville", s: "Pour voir les bons plans près de chez toi", done: () => !!settings.myCity, go: () => typeof offCityAsk === "function" ? offCityAsk(() => render()) : switchTab("bons") },
+    { k: "pro", ic: "👥", t: "Ajouter un proche", s: "Pour partager les frais et discuter", done: () => (typeof socContacts === "function" && socContacts().length > 0) || Object.keys(groups || {}).length > 0, go: () => typeof favAddContact === "function" ? favAddContact() : switchTab("partage"), soc: true },
+    { k: "cag", ic: "🎁", t: "Créer une cagnotte", s: "Un cadeau, une sortie, un projet à plusieurs", done: () => (typeof DEALS !== "undefined" && DEALS.some(d => d.kind === "cagnotte")) || Object.keys(tontines || {}).length > 0, go: () => typeof editDeal === "function" ? editDeal(null, "cagnotte") : switchTab("partage"), soc: true },
   ];
-  return L.filter(s => (!s.soc || soc) && (!s.ok || s.ok()));
+  return L.filter(s => !s.soc || soc);
 }
 function startHTML() {
   if (!settings.obDone || !settings.startOn || settings.startOff) return "";   // seulement les nouveaux comptes (après l'accueil)
   const S = startSteps(), n = S.filter(s => s.done()).length;
-  if (n === S.length) { settings.startOff = 1; saveSettings(); setTimeout(() => { if (typeof funConfetti === "function") funConfetti(); toast("🎉 Bravo, tu as fait tes premiers pas sur Bourselle !"); }, 400); return ""; }
+  if (n === S.length) {
+    settings.startOff = 1; if (S.length >= 5) settings.badgeStart = Date.now(); saveSettings();
+    setTimeout(() => { if (typeof funConfetti === "function") funConfetti(); toast(S.length >= 5 ? "🚀 Badge débloqué : « Bien parti » !" : "🎉 Bravo, tu as fait tes premiers pas sur Bourselle !"); }, 400);
+    return "";
+  }
   return `<div class="card st-card"><div class="st-h"><b>🚀 Premiers pas</b><small>${n} / ${S.length}</small><button type="button" class="linkbtn" id="stOff">Masquer</button></div>
+    <p class="hint st-why">${S.length >= 5 ? `Fais ces ${S.length} gestes pour débloquer ton premier badge 🏅` : "Quelques gestes pour bien démarrer"}</p>
     <div class="act-bar"><i style="width:${Math.round(n / S.length * 100)}%"></i></div>
-    ${S.map(s => { const d = s.done(); return `<button type="button" class="st-row${d ? " done" : ""}" data-st="${s.k}"${d ? " disabled" : ""}><span class="st-ck">${d ? "✓" : ""}</span><span>${esc(s.t)}</span>${d ? "" : `<i>›</i>`}</button>`; }).join("")}</div>`;
+    ${S.map(s => { const d = s.done(); return `<button type="button" class="st-row${d ? " done" : ""}" data-st="${s.k}"${d ? " disabled" : ""}><span class="st-ck">${d ? "✓" : s.ic}</span><span class="st-tx"><b>${esc(s.t)}</b>${d ? "" : `<small>${esc(s.s)}</small>`}</span>${d ? "" : `<i>›</i>`}</button>`; }).join("")}
+    <button type="button" class="linkbtn st-tour" id="stTour">▶️ Revoir la visite guidée</button></div>`;
 }
 function startBind(root) {
   const c = root.querySelector(".st-card"); if (!c) return;
   c.querySelector("#stOff").onclick = () => { settings.startOff = 1; saveSettings(); render(); toast("Masqué. Tu retrouveras tout dans le menu de ta photo."); };
   c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { const s = startSteps().find(x => x.k === b.dataset.st); if (s) s.go(); });
+  { const t = c.querySelector("#stTour"); if (t) t.onclick = () => typeof tourOpen === "function" && tourOpen(true); }
 }

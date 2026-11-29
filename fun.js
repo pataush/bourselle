@@ -286,6 +286,7 @@ const funBadges = () => BADGES.map(([k, ic, t, d, f]) => { let on = false; try {
 function funBadgesOpen() {
   const V = funTierView(), left = V.list.length - V.on;
   const f = openForm(`<div class="f2"><h3>🏅 Mes badges <small class="hint">Palier ${V.cur + 1} · ${V.on} / ${V.list.length}</small></h3>
+    ${settings.badgeStart ? `<div class="bdg-start"><span>🚀</span><span><b>Bien parti</b><small>Tes 5 premiers gestes sur Bourselle</small></span><span class="bdg-ok">✓</span></div>` : ""}
     <div class="bdg-tier"><div class="bdg-bar"><i style="width:${Math.round(V.on / V.list.length * 100)}%"></i></div>
       <p class="hint" style="margin:6px 0 0">${V.all ? "Tous les paliers sont terminés : bravo ! De nouveaux badges arrivent bientôt." : left ? `Encore ${left} badge${left > 1 ? "s" : ""} pour débloquer ta récompense du palier ${V.cur + 1} 🎁` : "Palier terminé !"}</p></div>
     <div class="bdg-grid">${V.list.map(b => `<div class="bdg${b.on ? " on" : ""}"><span>${b.ic}</span><b>${esc(b.t)}</b><small>${esc(b.d)}</small></div>`).join("")}</div>
