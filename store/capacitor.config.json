@@ -1,0 +1,19 @@
+{
+  "appId": "app.bourselle",
+  "appName": "Bourselle",
+  "webDir": "www",
+  "server": {
+    "url": "https://pataush.github.io/bourselle/",
+    "allowNavigation": ["pataush.github.io", "*.workers.dev", "accounts.google.com", "login.microsoftonline.com", "*.googleapis.com", "graph.microsoft.com"]
+  },
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never", "limitsNavigationsToAppBoundDomains": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#1f6b4b", "showSpinner": false },
+    "GoogleAuth": {
+      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.file"],
+      "serverClientId": "325179000306-5goecp6kps5b0b6se7atjjmmflinkibm.apps.googleusercontent.com",
+      "forceCodeForRefreshToken": false
+    }
+  }
+}

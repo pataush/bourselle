@@ -1,0 +1,86 @@
+# Bourselle — construction des applis pour le Play Store et l'App Store (Codemagic).
+# Codemagic lit ce fichier à la racine du dépôt GitHub. Le guide complet : store/README.md
+# Avant le premier lancement, dans Codemagic (Teams → Global variables and secrets, ou App settings → Environment variables) :
+#   groupe « android_signing » : la clé d'envoi du Play Store (Android code signing → keystore « bourselle_upload »)
+#   groupe « google_play »     : GCLOUD_SERVICE_ACCOUNT_CREDENTIALS (compte de service Google Play, JSON)
+#   groupe « ios_google »      : IOS_GOOGLE_CLIENT_ID (ID client OAuth « iOS » de Google Cloud)
+#   intégration App Store Connect nommée « Bourselle ASC » (clé API App Store Connect)
+workflows:
+  android:
+    name: Bourselle Android (Play Store)
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      android_signing:
+        - bourselle_upload
+      groups:
+        - google_play
+      node: 20
+      java: 17
+      vars:
+        PACKAGE_NAME: "app.bourselle"
+    triggering:
+      events: [tag]
+      tag_patterns:
+        - pattern: "v*"
+    scripts:
+      - name: Dépendances
+        script: cd store && npm install
+      - name: Projet Android (web appli, modules natifs, manifeste, icônes)
+        script: cd store && bash scripts/prepare-android.sh
+      - name: Numéro de version
+        script: |
+          cd store/android
+          BUILD=$(($(google-play get-latest-build-number --package-name "$PACKAGE_NAME" --tracks internal 2>/dev/null || echo 0) + 1))
+          sed -i "s/versionCode [0-9]*/versionCode $BUILD/" app/build.gradle
+          sed -i "s/versionName \".*\"/versionName \"1.0.$BUILD\"/" app/build.gradle
+      - name: Construire l'appli (AAB signé)
+        script: cd store/android && ./gradlew bundleRelease
+    artifacts:
+      - store/android/app/build/outputs/**/*.aab
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: true
+
+  ios:
+    name: Bourselle iPhone (App Store)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Bourselle ASC
+    environment:
+      groups:
+        - ios_google
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: app.bourselle
+      node: 20
+      xcode: latest
+      cocoapods: default
+    triggering:
+      events: [tag]
+      tag_patterns:
+        - pattern: "v*"
+    scripts:
+      - name: Dépendances
+        script: cd store && npm install
+      - name: Projet iOS (web appli, icônes, connexion Google)
+        script: cd store && bash scripts/prepare-ios.sh
+      - name: Signature
+        script: xcode-project use-profiles
+      - name: Numéro de version
+        script: |
+          cd store/ios/App
+          agvtool new-version -all $(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1))
+      - name: Construire l'appli (IPA)
+        script: |
+          cd store/ios/App && pod install
+          xcode-project build-ipa --workspace App.xcworkspace --scheme App
+    artifacts:
+      - store/ios/App/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

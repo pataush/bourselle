@@ -4,11 +4,13 @@
 window.APP_CONFIG = {
   googleClientId: "325179000306-5goecp6kps5b0b6se7atjjmmflinkibm.apps.googleusercontent.com",
   microsoftClientId: "5de9cf5f-0a44-4003-bda4-363c5b862a1f",
+  // Raccourcis iPhone prêts à installer en un toucher (liens iCloud), créés une fois sur ton iPhone : voir store/README.md
+  shortcuts: { applePay: "", share: "" },
   // Bourselle Plus : liens de paiement (ex. Stripe Payment Links), à remplir quand ils existent.
   // Laisse vide : le bouton « Choisir » propose alors de nous contacter.
   plus: {
     // Bourselle Plus caché pour le lancement : tout est gratuit, sauf quelques services en essai limité
-    // (imports de relevés, exports comptables, demandes de paiement vers un utilisateur). Mettre false pour réafficher Plus.
+    // (imports de relevés, exports comptables) ; tout ce qui se partage entre proches reste gratuit et illimité. Mettre false pour réafficher Plus.
     hidden: true,
     checkout: { mensuel: "", annuel: "", famille: "", vie: "" },
     contact: "https://github.com/pataush/bourselle/issues",

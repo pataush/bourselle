@@ -96,7 +96,23 @@
     const SESSION_KEY = "bourselle-google-session";
     let folderId = null, filesFolderId = null, dataFileId = null;
 
+    // Dans la vraie appli (App Store / Play Store), Google interdit sa page de connexion dans l'appli :
+    // on passe par la connexion Google du téléphone (module natif GoogleAuth), avec les mêmes autorisations Drive.
+    const NG = () => window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.GoogleAuth;
+    let ngInit = false;
+    async function nativeToken(prompt) {
+      const G = NG();
+      if (!ngInit) { ngInit = true; try { await G.initialize({ clientId, scopes: SCOPES.split(" "), grantOfflineAccess: false }); } catch (e) {} }
+      let r = null;
+      try { r = prompt ? await G.signIn() : await G.refresh().then(a => ({ authentication: a })).catch(() => G.signIn()); }
+      catch (e) { throw new StoreError(/cancel/i.test(String(e && (e.message || e.error || e))) ? "cancelled" : "auth", "Connexion annulée ou bloquée"); }
+      const a = r && (r.authentication || r);
+      if (!a || !a.accessToken) throw new StoreError("auth", "Connexion Google impossible");
+      token = a.accessToken; expires = Date.now() + 50 * 60 * 1000;
+      try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, expires })); } catch (e) {}
+    }
     function requestToken(prompt) {
+      if (NG()) return nativeToken(prompt);
       return new Promise((resolve, reject) => {
         const client = google.accounts.oauth2.initTokenClient({
           client_id: clientId,
@@ -170,7 +186,7 @@
           if (!s0 || !s0.token || !(s0.expires > Date.now() + 60000)) throw new StoreError("auth", "Session expirée");
           token = s0.token; expires = s0.expires;
         } else {
-          await waitFor(() => window.google && google.accounts && google.accounts.oauth2);
+          if (!NG()) await waitFor(() => window.google && google.accounts && google.accounts.oauth2);
           await requestToken(interactive === "choose" ? "select_account" : interactive === "consent" ? "consent" : "");
         }
         me = await (await api("https://www.googleapis.com/oauth2/v3/userinfo")).json();

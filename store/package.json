@@ -1,0 +1,24 @@
+{
+  "name": "bourselle-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bourselle sur l'App Store et le Play Store (Capacitor) : la même web appli, avec les modules natifs",
+  "scripts": {
+    "prepare-web": "bash scripts/prepare-web.sh",
+    "android": "bash scripts/prepare-android.sh",
+    "ios": "bash scripts/prepare-ios.sh"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2",
+    "@capacitor/splash-screen": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1",
+    "@codetrix-studio/capacitor-google-auth": "^3.4.0-rc.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.1.2"
+  }
+}

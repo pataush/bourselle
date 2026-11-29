@@ -114,12 +114,13 @@ function showAddMenu() {
     ${row("amProj", hubIcon("bill"), "Payer", "Une ou plusieurs personnes : qui, combien, quand")}
     ${row("amAchat", hubIcon("achat"), "Un achat groupé", "Places, minimum, date limite")}
     ${row("amCag", hubIcon("cagnotte"), "Une cagnotte", "Chacun cotise, un membre reçoit le pot à chaque tour")}
-    ${row("amTx", hubIcon("pay"), "Une opération de mon budget", "Dépense, rentrée, épargne")}</div></div>`, () => true);
+    ${row("amTx", hubIcon("pay"), "Une opération de mon budget", "Dépense, rentrée, épargne")}
+    ${typeof captGuideOpen === "function" ? row("amAuto", "⚡", "Mes achats sans les taper", "Apple Pay, partage depuis un site, paiements détectés") : ""}</div></div>`, () => true);
   f.querySelector("button[type=submit]").hidden = true; f.querySelector("#f2Cancel").textContent = "Fermer";
   const go = (id, fn) => { const b = f.querySelector("#" + id); if (b) b.onclick = () => { closeForm(); setTimeout(fn, 250); }; };
   go("amExp", () => { if (gl.length === 1) editGroupExpense(gl[0][0], null); else if (!gl.length) editGroup(null); else { openGroup = null; epSub = "groupes"; switchTab("partage"); } });
   go("amAct", () => actNew());
-  go("amProj", () => editProject()); go("amGroup", () => editGroup(null)); go("amAchat", () => editDeal(null, "achat")); go("amCag", () => editDeal(null, "cagnotte")); go("amTx", () => openSheet(null));
+  go("amProj", () => editProject()); go("amGroup", () => editGroup(null)); go("amAchat", () => editDeal(null, "achat")); go("amCag", () => editDeal(null, "cagnotte")); go("amTx", () => openSheet(null)); go("amAuto", () => captGuideOpen());
 }
 
 // ---------- Un achat groupé / une cagnotte ----------
