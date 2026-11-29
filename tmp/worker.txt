@@ -1569,6 +1569,13 @@ async function offersApi(req, env, url, cors) {
       if (b.desc != null) o.desc = dmTxt(b.desc).slice(0, 800);
       if (Array.isArray(b.tiers) && o.kind === "group") { const ti = b.tiers.slice(0, 6).map(t => ({ n: Math.max(2, Math.min(10000, parseInt(t.n, 10) || 0)), pct: Math.max(0, Math.min(90, num(t.pct) || 0)), code: offerCode(t.code), label: dmTxt(t.label).slice(0, 60) })).filter(t => t.n >= 2 && t.pct > 0); if (ti.length) o.tiers = ti; }
       if (b.status === "on" || b.status === "off") o.status = b.status;
+      // Date de fin (l'offre disparaît toute seule le lendemain) et créneaux : jours + horaires, à l'heure locale du commerce
+      if (b.until != null) { if (b.until && !isoOk(b.until)) throw new HttpErr(400, "date de fin invalide"); if (b.until && b.until < iso(new Date())) throw new HttpErr(400, "la date de fin est déjà passée"); o.until = b.until || ""; }
+      if (Array.isArray(b.slots)) {
+        const hm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || "") ? v : "";
+        o.slots = b.slots.slice(0, 7).map(x => ({ days: [...new Set((Array.isArray(x.days) ? x.days : []).map(Number).filter(d => d >= 1 && d <= 7))].sort(), from: hm(x.from), to: hm(x.to) })).filter(x => x.days.length && x.from && x.to && x.from < x.to);
+        if (o.book && !o.slots.length) throw new HttpErr(400, "les réservations demandent au moins un créneau");
+      }
       o.updated = Date.now(); await kvP(env, "offer:" + o.id, o); return json({ ok: true }, 200, cors);
     }
     if (req.method === "POST") {
@@ -1580,7 +1587,7 @@ async function offersApi(req, env, url, cors) {
     }
     const weeks = Object.keys(o.wk || {}).sort().slice(-8).map(w => ({ w, ...o.wk[w] }));
     const revs = Object.values(o.reviews || {}).sort((a, b) => b.at - a.at);
-    return json({ offer: { partner: o.partner, emoji: o.emoji, title: o.title, desc: o.desc || "", status: o.status, tiers: (o.tiers || []).map(t => ({ n: t.n, pct: t.pct })), slots: o.slots || [], city: o.city || "", book: !!o.book, kind: o.kind },
+    return json({ offer: { partner: o.partner, emoji: o.emoji, title: o.title, desc: o.desc || "", status: o.status, until: o.until || "", tiers: (o.tiers || []).map(t => ({ n: t.n, pct: t.pct })), slots: o.slots || [], city: o.city || "", book: !!o.book, kind: o.kind },
       pin: o.vpin, vals: (o.vals || []).slice(0, 30), valTotal: { n: (o.vals || []).length, people: (o.vals || []).reduce((s2, x) => s2 + (x.n || 1), 0), month: (o.vals || []).filter(x => x.at > Date.now() - 30 * 864e5).reduce((s2, x) => s2 + (x.n || 1), 0) },
       stats: { weeks, total: { v: o.views || 0, c: o.clicks || 0, j: Object.keys(o.joins || {}).length, b: bk.filter(x => x.st !== "cancel").length }, rating: revs.length ? Math.round(revs.reduce((s, r) => s + r.stars, 0) / revs.length * 10) / 10 : 0, reviews: revs.slice(0, 10).map(r => ({ name: r.name, stars: r.stars, text: r.text, at: r.at })) },
       bookings: bk.filter(x => x.date >= today || x.st === "pending").map(x => ({ id: x.id, name: x.name, date: x.date, time: x.time, people: x.people, note: x.note, st: x.st, msg: x.msg || "", at: x.at, group: !!x.sq })) }, 200, cors);

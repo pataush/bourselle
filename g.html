@@ -107,7 +107,8 @@
     "J'y vais aussi": "I'm in too", "Ça m'intéresse": "I'm interested", "En 10 secondes avec Google ou Microsoft · gratuit": "In 10 seconds with Google or Microsoft · free", "Bourselle, les bons plans entre proches": "Bourselle, deals among friends",
     "Trouvez un bon plan, invitez vos proches, plus vous êtes nombreux moins c'est cher, et la note se partage toute seule après.": "Find a deal, invite your people: the more you are, the cheaper it gets, and the bill splits itself afterwards.",
     "Pass Bourselle": "Bourselle pass", "Groupe de {x} personnes": "Group of {x} people", "code": "code", "Déjà validé": "Already validated", "Ce pass a expiré.": "This pass has expired.", "Code de votre commerce": "Your shop code", "Code inconnu ou expiré.": "Unknown or expired code.",
-    "Le code de votre commerce se trouve dans votre espace commerçant. Une fois validé, ce pass ne peut plus resservir.": "Your shop code is in your merchant space. Once validated, this pass can't be used again.", "Code à 6 chiffres": "6-digit code" });
+    "Le code de votre commerce se trouve dans votre espace commerçant. Une fois validé, ce pass ne peut plus resservir.": "Your shop code is in your merchant space. Once validated, this pass can't be used again.", "Code à 6 chiffres": "6-digit code", "Date de fin (facultatif)": "End date (optional)", "Le lendemain de cette date, l'offre disparaît toute seule de Bourselle. Laissez vide pour une offre sans fin.": "The day after this date, the offer disappears from Bourselle by itself. Leave empty for no end date.",
+    "Jours et horaires (facultatif)": "Days and hours (optional)", "Ex. du lundi au jeudi, de 18 h à 21 h. Bourselle affiche « En ce moment » pendant ces horaires.": "E.g. Monday to Thursday, 6pm to 9pm. Bourselle shows “Right now” during these hours.", "Choisissez les jours, puis une heure de début avant l'heure de fin": "Pick the days, then a start time before the end time" });
   const t = (s, x) => { let r = EN && D[s] ? D[s] : s; return x != null ? r.replace("{x}", x) : r; };
   document.documentElement.lang = EN ? "en" : "fr";
   const API = ((window.APP_CONFIG || {}).plus || {}).api || "";
@@ -202,7 +203,7 @@
       document.title = t("Réservations") + " · " + o.partner;
       try { if (j.pin) localStorage.setItem("bourselle-mpin", j.pin); } catch (e) {}
       const VT = j.valTotal || { n: 0, people: 0, month: 0 };
-      main.innerHTML = top + `<div class="gp-hero"><div class="cap">${esc(t("Espace commerçant"))}</div><h1>${esc(o.emoji || "")} ${esc(o.partner)}</h1><div class="cap">${esc(o.title)}${o.status === "off" ? " · " + esc(t("en pause")) : ""}</div></div>
+      main.innerHTML = top + `<div class="gp-hero"><div class="cap">${esc(t("Espace commerçant"))}</div><h1>${esc(o.emoji || "")} ${esc(o.partner)}</h1><div class="cap">${esc(o.title)}${o.status === "off" ? " · " + esc(t("en pause")) : ""}${o.until ? " · " + esc(t("jusqu'au")) + " " + esc(fdate(o.until)) : ""}</div></div>
         <div class="card"><h2>${esc(t("Valider un client"))}</h2>
           <p class="hint" style="margin:0 0 8px">${esc(t("Scannez le QR code du client avec l'appareil photo, ou tapez ici le code à 6 chiffres qu'il vous montre."))}</p>
           <div class="gq-in"><input id="mvCode" inputmode="numeric" maxlength="7" placeholder="123 456"><button class="btn primary" id="mvGo">${esc(t("Valider"))}</button></div>
@@ -215,6 +216,12 @@
           <label for="meTitle">${esc(t("Titre"))}</label><input id="meTitle" maxlength="100" value="${esc(o.title)}">
           <label for="meDesc">${esc(t("Description"))}</label><textarea id="meDesc" rows="3" maxlength="800">${esc(o.desc || "")}</textarea>
           ${o.kind === "group" ? `<label>${esc(t("Paliers : nombre de personnes et réduction"))}</label>${[0, 1, 2].map(i => { const ti = (o.tiers || [])[i] || {}; return `<div style="display:flex;gap:6px;margin-bottom:6px"><input data-en="${i}" inputmode="numeric" value="${ti.n || ""}" placeholder="${esc(t("pers."))}"><input data-ep="${i}" inputmode="decimal" value="${ti.pct || ""}" placeholder="%"></div>`; }).join("")}` : ""}
+          <label for="meUntil">${esc(t("Date de fin (facultatif)"))}</label><input id="meUntil" type="date" value="${esc(o.until || "")}" min="${today()}">
+          <p class="hint" style="margin:4px 0 0">${esc(t("Le lendemain de cette date, l'offre disparaît toute seule de Bourselle. Laissez vide pour une offre sans fin."))}</p>
+          <label>${esc(t("Jours et horaires (facultatif)"))}</label>
+          ${[0, 1].map(i => { const sl = (o.slots || [])[i] || { days: [], from: "", to: "" }; return `<div class="me-slot" data-sl="${i}"><div style="display:flex;gap:4px;flex-wrap:wrap">${DJ.slice(1).map((d, k) => `<button type="button" class="btn${sl.days.includes(k + 1) ? " primary" : ""}" data-d="${k + 1}" aria-pressed="${sl.days.includes(k + 1)}" style="padding:7px 8px;min-width:42px">${esc(d)}</button>`).join("")}</div>
+            <div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input type="time" data-from value="${esc(sl.from)}"><span>→</span><input type="time" data-to value="${esc(sl.to)}"></div></div>`; }).join("")}
+          <p class="hint" style="margin:4px 0 0">${esc(t("Ex. du lundi au jeudi, de 18 h à 21 h. Bourselle affiche « En ce moment » pendant ces horaires."))}</p>
           <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" id="meOff" style="width:auto"${o.status === "off" ? " checked" : ""}> ${esc(t("Mettre l'offre en pause"))}</label>
           <button class="btn primary" id="meGo" style="width:100%;margin-top:10px">${esc(t("Enregistrer"))}</button></details>
         ${(() => { const S = j.stats || { weeks: [], total: {} }, mx = Math.max(1, ...S.weeks.map(w => w.v || 0)), T = S.total || {};
@@ -237,9 +244,12 @@
         try { const r = (await api(path, { action: "validate", code })).validated; out.innerHTML = `<p class="gp-ok">✓ ${esc(t("Validé"))} : ${r.n} ${esc(t(r.n > 1 ? "personnes" : "personne"))}${r.pct ? ` · -${r.pct} %` : ""}</p>`; $("mvCode").value = ""; setTimeout(async () => { try { draw(await api(path)); } catch (e) {} }, 1800); }
         catch (e) { out.innerHTML = `<p class="neg" style="margin:8px 0 0">${esc(e.message)}</p>`; }
       };
+      main.querySelectorAll(".me-slot [data-d]").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); b.classList.toggle("primary", on); });
       $("meGo").onclick = async () => {
         const tiers = [0, 1, 2].map(i => { const n = main.querySelector(`[data-en="${i}"]`), p2 = main.querySelector(`[data-ep="${i}"]`); return n ? { n: parseInt(n.value, 10), pct: Number(String(p2.value).replace(",", ".")) } : null; }).filter(x => x && x.n >= 2 && x.pct > 0);
-        try { await api(path, { action: "edit", title: $("meTitle").value, desc: $("meDesc").value, ...(tiers.length ? { tiers } : {}), status: $("meOff").checked ? "off" : "on" }); toast("Offre enregistrée"); draw(await api(path)); } catch (e) { toast(e.message); }
+        const slots = [...main.querySelectorAll(".me-slot")].map(el => ({ days: [...el.querySelectorAll("[data-d][aria-pressed=true]")].map(b => +b.dataset.d), from: el.querySelector("[data-from]").value, to: el.querySelector("[data-to]").value })).filter(x => x.days.length || x.from || x.to);
+        if (slots.some(x => !x.days.length || !x.from || !x.to || x.from >= x.to)) { toast("Choisissez les jours, puis une heure de début avant l'heure de fin"); return; }
+        try { await api(path, { action: "edit", title: $("meTitle").value, desc: $("meDesc").value, ...(tiers.length ? { tiers } : {}), until: $("meUntil").value, slots, status: $("meOff").checked ? "off" : "on" }); toast("Offre enregistrée"); draw(await api(path)); } catch (e) { toast(e.message); }
       };
     };
     try { draw(await api(path)); } catch (e) { fail(e.status === 404 ? "Ce lien commerçant n'est plus valable." : "Connexion impossible. Réessaie dans un instant."); }
