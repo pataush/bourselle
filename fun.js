@@ -313,7 +313,10 @@ function funCheck() {
   const tier = funTier();
   if (tier > (C.t || 0)) msg = [`🎁 Palier ${tier} terminé !`, "Ta récompense t'attend dans Bons plans"];
   if (!msg && nb) { const b = BADGES.find(x => x[0] === nb); msg = [`${b[1]} Nouveau badge !`, b[2]]; }
-  settings.celeb = { g: goalsDone, d: debtsDone, b: badges, m: pk, t: tier };
+  // On garde tout ce qui a déjà été fêté (même si, au démarrage, les proches ou les cagnottes ne sont pas encore chargés) :
+  // sinon un badge « perdu » puis « retrouvé » au chargement se refêtait à chaque connexion.
+  const un = (a, b) => [...new Set([...(a || []), ...b])];
+  settings.celeb = { g: un(C.g, goalsDone), d: un(C.d, debtsDone), b: un(C.b, badges), m: pk, t: Math.max(tier, C.t || 0) };
   if (tier > (C.t || 0) && typeof offRefresh === "function") offRefresh(false);
   saveSettings();
   if (msg) setTimeout(() => funCelebrate(msg[0], msg[1]), 350);
